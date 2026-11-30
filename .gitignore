@@ -27,4 +27,4 @@ wrangler.*.jsonc
 !wrangler.example.jsonc
 # operator-local workspace: work-in-progress plans, acceptance run outputs,
 # run reports. The public repo stays clean.
-.plans/
+.localworkspace/
