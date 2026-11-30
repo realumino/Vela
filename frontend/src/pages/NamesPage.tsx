@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getNaming, saveLinkNameOverride, saveNaming } from "../api";
 import EmptyState from "../components/EmptyState";
 import ErrorNote from "../components/ErrorNote";
+import Field from "../components/Field";
 import Icon from "../components/icons";
 import { inputClass } from "../components/styles";
 import type { NamingCombination, NamingOut } from "../types";
@@ -134,70 +135,83 @@ export default function NamesPage() {
 
   if (naming === null) {
     return (
-      <div className="cf-page">
+      <div className="page-body">
         {error ? <ErrorNote>{error}</ErrorNote> : <EmptyState>Loading names…</EmptyState>}
       </div>
     );
   }
 
   return (
-    <div className="cf-page">
-      <header className="cf-pagehead">
-        <div className="cf-pagehead__text">
-          <h1 className="cf-pagehead__title">Names</h1>
-          <p className="cf-pagehead__desc">
+    <>
+      <div className="vela-pagehead">
+        <div className="vela-pagehead__text">
+          <h1 className="vela-pagehead__title">Names</h1>
+          <p className="vela-pagehead__desc">
             How generated links and subscriptions are named. Changing a name
             only changes what clients import; no node re-renders.
           </p>
         </div>
-        <div className="cf-pagehead__actions">
+        <div className="vela-pagehead__actions">
           <button
             type="button"
-            className="cf-btn cf-btn--secondary"
+            className="vela-btn vela-btn--outlined"
             onClick={() => void load()}
           >
             <Icon name="refresh-cw" />
             Refresh
           </button>
         </div>
-      </header>
+      </div>
 
-      {error && <ErrorNote>{error}</ErrorNote>}
-      {notice && <p className="cf-hint">{notice}</p>}
+      <div className="page-body">
+        {error && <ErrorNote>{error}</ErrorNote>}
+        {notice && <p className="vela-body-small vela-muted">{notice}</p>}
 
-      <section className="cf-section">
-        <div className="cf-section__head">
-          <h2 className="cf-section__title">Naming</h2>
-          <span className="cf-section__hint">
-            Link names and subscription titles.
-          </span>
-        </div>
-        <section className="cf-card cf-templates">
-          <div className="cf-template">
-            <div className="cf-template__head">
-              <span className="cf-template__name">Link name</span>
-              <span className="cf-template__preview">
-                Preview <code>{sampleName ?? "—"}</code>
-              </span>
-            </div>
-            <input
-              className={`${inputClass} cf-template__input`}
-              value={template}
-              onChange={(event) => setTemplate(event.target.value)}
-              aria-label="Link name format"
-            />
-            <div className="cf-template__foot">
-              <div className="cf-template__tokens">
-                {naming.fields.link_name.map((field) => (
-                  <code key={field} className="cf-token">
-                    {`{${field}}`}
-                  </code>
-                ))}
+        <section className="vela-section">
+          <div className="vela-section__head">
+            <h2 className="vela-section__title">Naming</h2>
+            <p className="vela-section__hint">
+              Link names and subscription titles.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            <div className="vela-card flex min-w-0 flex-col">
+              <div className="vela-card__head">
+                <h3 className="vela-card__title">Link name</h3>
+                <span className="vela-card__meta">
+                  Preview{" "}
+                  <span className="vela-mono">{sampleName ?? "—"}</span>
+                </span>
               </div>
-              <div className="cf-template__actions">
+              <div className="vela-card__body flex flex-1 flex-col gap-4">
+                <Field label="Format">
+                  <input
+                    className={`${inputClass} vela-field__input--mono`}
+                    placeholder=" "
+                    value={template}
+                    spellCheck={false}
+                    onChange={(event) => setTemplate(event.target.value)}
+                    aria-label="Link name format"
+                  />
+                </Field>
+                <div className="mt-2 flex flex-wrap items-center gap-2 pl-4">
+                  <span className="vela-body-small vela-muted">
+                    Available fields:
+                  </span>
+                  <div className="vela-chipset">
+                    {naming.fields.link_name.map((field) => (
+                      <span key={field} className="vela-chip vela-mono">
+                        {`{${field}}`}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="vela-card__foot">
                 <button
                   type="button"
-                  className="cf-btn cf-btn--secondary cf-btn--sm"
+                  className="vela-btn vela-btn--text"
                   disabled={busy}
                   onClick={() => setTemplate(naming.defaults.link_name_template)}
                 >
@@ -206,7 +220,7 @@ export default function NamesPage() {
                 </button>
                 <button
                   type="button"
-                  className="cf-btn cf-btn--primary cf-btn--sm"
+                  className="vela-btn vela-btn--filled"
                   disabled={busy}
                   onClick={() =>
                     void saveTemplate({ link_name_template: template })
@@ -216,33 +230,43 @@ export default function NamesPage() {
                 </button>
               </div>
             </div>
-          </div>
 
-          <div className="cf-template">
-            <div className="cf-template__head">
-              <span className="cf-template__name">Subscription title</span>
-              <span className="cf-template__preview">
-                Preview <code>{titlePreview ?? "—"}</code>
-              </span>
-            </div>
-            <input
-              className={`${inputClass} cf-template__input`}
-              value={titleTemplate}
-              onChange={(event) => setTitleTemplate(event.target.value)}
-              aria-label="Subscription title format"
-            />
-            <div className="cf-template__foot">
-              <div className="cf-template__tokens">
-                {naming.fields.subscription_title.map((field) => (
-                  <code key={field} className="cf-token">
-                    {`{${field}}`}
-                  </code>
-                ))}
+            <div className="vela-card flex min-w-0 flex-col">
+              <div className="vela-card__head">
+                <h3 className="vela-card__title">Subscription title</h3>
+                <span className="vela-card__meta">
+                  Preview{" "}
+                  <span className="vela-mono">{titlePreview ?? "—"}</span>
+                </span>
               </div>
-              <div className="cf-template__actions">
+              <div className="vela-card__body flex flex-1 flex-col gap-4">
+                <Field label="Format">
+                  <input
+                    className={`${inputClass} vela-field__input--mono`}
+                    placeholder=" "
+                    value={titleTemplate}
+                    spellCheck={false}
+                    onChange={(event) => setTitleTemplate(event.target.value)}
+                    aria-label="Subscription title format"
+                  />
+                </Field>
+                <div className="mt-2 flex flex-wrap items-center gap-2 pl-4">
+                  <span className="vela-body-small vela-muted">
+                    Available fields:
+                  </span>
+                  <div className="vela-chipset">
+                    {naming.fields.subscription_title.map((field) => (
+                      <span key={field} className="vela-chip vela-mono">
+                        {`{${field}}`}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="vela-card__foot">
                 <button
                   type="button"
-                  className="cf-btn cf-btn--secondary cf-btn--sm"
+                  className="vela-btn vela-btn--text"
                   disabled={busy}
                   onClick={() =>
                     setTitleTemplate(
@@ -255,7 +279,7 @@ export default function NamesPage() {
                 </button>
                 <button
                   type="button"
-                  className="cf-btn cf-btn--primary cf-btn--sm"
+                  className="vela-btn vela-btn--filled"
                   disabled={busy}
                   onClick={() =>
                     void saveTemplate({
@@ -269,79 +293,105 @@ export default function NamesPage() {
             </div>
           </div>
         </section>
-      </section>
 
-      <section className="cf-section">
-        <div className="cf-section__head">
-          <h2 className="cf-section__title">Combinations</h2>
-          <span className="cf-section__hint">
-            {total} combination{total === 1 ? "" : "s"} across{" "}
-            {naming.nodes.length} node{naming.nodes.length === 1 ? "" : "s"}.
-            An override wins over the format for that one link.
-          </span>
-        </div>
-        {naming.nodes.length === 0 ? (
-          <EmptyState>No nodes yet — add one first.</EmptyState>
-        ) : (
-          naming.nodes.map((node) => (
-            <section key={node.id} className="cf-card">
-              <div className="cf-card__head">
-                <h3 className="cf-card__title">{node.label}</h3>
-                <span className="cf-card__meta">
-                  <span className="cf-mono">{node.id}</span>
-                </span>
+        <section className="vela-section">
+          <div className="vela-section__head">
+            <h2 className="vela-section__title">Combinations</h2>
+            <p className="vela-section__hint">
+              {total} combination{total === 1 ? "" : "s"} across{" "}
+              {naming.nodes.length} node{naming.nodes.length === 1 ? "" : "s"}.
+              An override wins over the format for that one link.
+            </p>
+          </div>
+          {naming.nodes.length === 0 ? (
+            <EmptyState>No nodes yet — add one first.</EmptyState>
+          ) : (
+            naming.nodes.map((node, index) => (
+              <div key={node.id} className="vela-card overflow-hidden">
+                <div className="vela-card__head">
+                  <h3 className="vela-card__title">
+                    {node.label}{" "}
+                    <span className="vela-mono vela-muted">{node.id}</span>
+                  </h3>
+                </div>
+                {node.combinations.length === 0 ? (
+                  <div className="vela-card__body">
+                    <p className="vela-body-small vela-muted">
+                      {node.has_config
+                        ? "This config declares no inbound/outbound pair."
+                        : "This node has no config yet."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="vela-card__body vela-card__body--flush">
+                    <div className="vela-tablewrap">
+                      <table className="vela-table vela-table--fixed table-fixed">
+                        <caption className="sr-only">
+                          {`Generated link names for ${node.id} and their per-link overrides`}
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col" className="vela-table__first w-[17%]">
+                              Inbound
+                            </th>
+                            <th scope="col" className="w-[11%]">
+                              View
+                            </th>
+                            <th scope="col" className="w-[13%]">
+                              Exit
+                            </th>
+                            <th scope="col" className="w-[26%]">
+                              Name
+                            </th>
+                            <th scope="col" className="w-[19%]">
+                              Override
+                            </th>
+                            <th
+                              scope="col"
+                              className="vela-cell--actions w-[14%]"
+                            >
+                              Actions
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {node.combinations.map((combination) => (
+                            <CombinationRow
+                              key={combinationKey(combination)}
+                              combination={combination}
+                              value={
+                                edits[combinationKey(combination)] ??
+                                (combination.override ?? "")
+                              }
+                              saving={savingRow === combinationKey(combination)}
+                              onChange={(value) =>
+                                setEdits((current) => ({
+                                  ...current,
+                                  [combinationKey(combination)]: value,
+                                }))
+                              }
+                              onSave={(label) =>
+                                void saveOverride(node.id, combination, label)
+                              }
+                            />
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {index === 0 && (
+                      <p className="vela-card__note">
+                        A link name is what the client shows; the URI itself is
+                        unchanged.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
-              {node.combinations.length === 0 ? (
-                <div className="cf-card__body">
-                  <p className="cf-meta">
-                    {node.has_config
-                      ? "This config declares no inbound/outbound pair."
-                      : "This node has no config yet."}
-                  </p>
-                </div>
-              ) : (
-                <div className="cf-tablewrap">
-                  <table className="cf-table">
-                    <thead>
-                      <tr>
-                        <th className="cf-table__first">Inbound</th>
-                        <th>View</th>
-                        <th>Exit</th>
-                        <th>Name</th>
-                        <th>Override</th>
-                        <th className="cf-cell--actions">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {node.combinations.map((combination) => (
-                        <CombinationRow
-                          key={combinationKey(combination)}
-                          combination={combination}
-                          value={
-                            edits[combinationKey(combination)] ??
-                            (combination.override ?? "")
-                          }
-                          saving={savingRow === combinationKey(combination)}
-                          onChange={(value) =>
-                            setEdits((current) => ({
-                              ...current,
-                              [combinationKey(combination)]: value,
-                            }))
-                          }
-                          onSave={(label) =>
-                            void saveOverride(node.id, combination, label)
-                          }
-                        />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          ))
-        )}
-      </section>
-    </div>
+            ))
+          )}
+        </section>
+      </div>
+    </>
   );
 }
 
@@ -362,42 +412,57 @@ function CombinationRow({
   const dirty = value.trim() !== (combination.override ?? "");
   return (
     <tr>
-      <td className="cf-table__first">
-        <span className="cf-stack">
-          <span>{combination.inbound_label}</span>
-          <span className="cf-mono cf-meta">{combination.inbound_tag}</span>
-        </span>
+      <td className="vela-table__first">
+        <div className="vela-stack">
+          <span className="block max-w-full truncate">
+            {combination.inbound_label}
+          </span>
+          <span className="vela-mono vela-muted block max-w-full truncate">
+            {combination.inbound_tag}
+          </span>
+        </div>
       </td>
       <td>
         {combination.link_id === "" ? (
-          <span className="cf-meta">default</span>
+          <span className="vela-badge vela-badge--outline">default</span>
         ) : (
-          <span>{combination.link_label ?? combination.link_id}</span>
+          <span className="vela-badge vela-badge--outline">
+            {combination.link_label ?? combination.link_id}
+          </span>
         )}
       </td>
       <td>
-        <span className="cf-stack">
-          <span>{combination.outbound_label}</span>
-          <span className="cf-mono cf-meta">{combination.outbound_tag}</span>
+        <div className="vela-stack">
+          <span className="block max-w-full truncate">
+            {combination.outbound_label}
+          </span>
+          <span className="vela-mono vela-muted block max-w-full truncate">
+            {combination.outbound_tag}
+          </span>
+        </div>
+      </td>
+      <td>
+        <span
+          className="vela-mono block max-w-full truncate"
+          title={combination.name}
+        >
+          {combination.name}
         </span>
       </td>
       <td>
-        <span className="cf-mono">{combination.name}</span>
-      </td>
-      <td>
         <input
-          className={inputClass}
-          style={{ minWidth: 160 }}
+          className={`${inputClass} vela-field__input--mono min-w-0`}
           value={value}
+          placeholder="Override"
           aria-label={`Override for ${combination.name}`}
           onChange={(event) => onChange(event.target.value)}
         />
       </td>
-      <td className="cf-cell--actions">
-        <span className="cf-inline">
+      <td className="vela-cell--actions">
+        <div className="flex flex-nowrap items-center justify-end gap-1">
           <button
             type="button"
-            className="cf-btn cf-btn--primary cf-btn--sm"
+            className="vela-btn vela-btn--text vela-btn--sm"
             disabled={saving || !dirty}
             onClick={() => onSave(value.trim() === "" ? null : value.trim())}
           >
@@ -405,13 +470,13 @@ function CombinationRow({
           </button>
           <button
             type="button"
-            className="cf-btn cf-btn--secondary cf-btn--sm"
+            className="vela-btn vela-btn--text vela-btn--sm"
             disabled={saving || combination.override === null}
             onClick={() => onSave(null)}
           >
             Reset
           </button>
-        </span>
+        </div>
       </td>
     </tr>
   );

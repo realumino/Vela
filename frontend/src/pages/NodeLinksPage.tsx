@@ -103,104 +103,120 @@ export default function NodeLinksPage() {
     <>
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <section className="cf-section">
-        <div className="cf-section__head">
-          <h2 className="cf-section__title">Inbounds</h2>
-          <span className="cf-section__hint">
+      <section className="vela-section" aria-labelledby="links-inbounds-title">
+        <div className="vela-section__head">
+          <h2 className="vela-section__title" id="links-inbounds-title">
+            Inbounds
+          </h2>
+          <p className="vela-section__hint">
             Every inbound is listed; variants add client-facing links without
             changing the runtime config.
-          </span>
+          </p>
         </div>
 
         {inbounds.length === 0 ? (
           <EmptyState>The config declares no inbounds.</EmptyState>
         ) : (
-          <section className="cf-card">
-            <div className="cf-tablewrap">
-              <table className="cf-table">
-                <thead>
-                  <tr>
-                    <th className="cf-table__first">Name</th>
-                    <th>Tag</th>
-                    <th>Transport</th>
-                    <th>Variants</th>
-                    <th className="cf-cell--actions">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {inbounds.map((inbound) => (
-                    <InboundRows
-                      key={inbound.id}
-                      nodeId={nodeId}
-                      inbound={inbound}
-                      allInbounds={inbounds}
-                      links={links.filter((link) => link.inbound_id === inbound.id)}
-                      onChanged={() => void afterMutation()}
-                    />
-                  ))}
-                </tbody>
-              </table>
+          <div className="vela-card">
+            <div className="vela-card__body vela-card__body--flush">
+              <div className="vela-tablewrap">
+                <table className="vela-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="vela-table__first">
+                        Name
+                      </th>
+                      <th scope="col">Tag</th>
+                      <th scope="col">Transport</th>
+                      <th scope="col">Variants</th>
+                      <th scope="col" className="vela-cell--actions">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inbounds.map((inbound) => (
+                      <InboundRows
+                        key={inbound.id}
+                        nodeId={nodeId}
+                        inbound={inbound}
+                        allInbounds={inbounds}
+                        links={links.filter((link) => link.inbound_id === inbound.id)}
+                        onChanged={() => void afterMutation()}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </section>
+            <p className="vela-card__note">
+              Renaming an endpoint changes generated links only; the node never
+              re-renders for a label change.
+            </p>
+          </div>
         )}
       </section>
 
-      <section className="cf-section">
-        <div className="cf-section__head">
-          <h2 className="cf-section__title">Outbounds</h2>
-          <span className="cf-section__hint">
+      <section className="vela-section" aria-labelledby="links-outbounds-title">
+        <div className="vela-section__head">
+          <h2 className="vela-section__title" id="links-outbounds-title">
+            Outbounds
+          </h2>
+          <p className="vela-section__hint">
             One row per exit; BLOCK is the fallback route and is never
             assignable.
-          </span>
+          </p>
         </div>
 
         {outbounds.length === 0 ? (
           <EmptyState>The config declares no outbounds.</EmptyState>
         ) : (
-          <section className="cf-card">
-            <div className="cf-tablewrap">
-              <table className="cf-table">
-                <thead>
-                  <tr>
-                    <th className="cf-table__first">Name</th>
-                    <th>Tag</th>
-                    <th>Kind</th>
-                    <th className="cf-cell--actions">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {outbounds.map((outbound) => (
-                    <OutboundRow
-                      key={outbound.id}
-                      endpoint={outbound}
-                      onSave={(body) =>
-                        updateNodeOutbound(nodeId, outbound.id, body).then(
-                          (result) => {
+          <div className="vela-card">
+            <div className="vela-card__body vela-card__body--flush">
+              <div className="vela-tablewrap">
+                <table className="vela-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" className="vela-table__first">
+                        Name
+                      </th>
+                      <th scope="col">Tag</th>
+                      <th scope="col">Kind</th>
+                      <th scope="col" className="vela-cell--actions">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {outbounds.map((outbound) => (
+                      <OutboundRow
+                        key={outbound.id}
+                        endpoint={outbound}
+                        onSave={(body) =>
+                          updateNodeOutbound(nodeId, outbound.id, body).then(
+                            (result) => {
+                              if (!result.error) {
+                                void afterMutation();
+                              }
+                              return result.error;
+                            },
+                          )
+                        }
+                        onDelete={() =>
+                          deleteNodeOutbound(nodeId, outbound.id).then((result) => {
                             if (!result.error) {
                               void afterMutation();
                             }
                             return result.error;
-                          },
-                        )
-                      }
-                      onDelete={() =>
-                        deleteNodeOutbound(nodeId, outbound.id).then((result) => {
-                          if (!result.error) {
-                            void afterMutation();
-                          }
-                          return result.error;
-                        })
-                      }
-                    />
-                  ))}
-                </tbody>
-              </table>
+                          })
+                        }
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <p className="cf-card__note">
-              Renaming an endpoint changes generated links only; the node never
-              re-renders for a label change.
-            </p>
-          </section>
+          </div>
         )}
       </section>
     </>
@@ -253,7 +269,7 @@ function InboundRows({
   return (
     <>
       <tr>
-        <td className="cf-table__first">
+        <td className="vela-table__first">
           {editing ? (
             <input
               className={inputClass}
@@ -263,41 +279,39 @@ function InboundRows({
               aria-label="Inbound name"
             />
           ) : (
-            <span className="cf-stack">
-              <span className="cf-preset__name">{inbound.label}</span>
-              <span className="cf-mono">{inbound.id}</span>
-            </span>
+            <div className="vela-stack">
+              <span className="vela-title-small">{inbound.label}</span>
+              <span className="vela-mono vela-muted">{inbound.id}</span>
+            </div>
           )}
         </td>
-        <td>
+        <td className="vela-cell--mono">
           {editing ? (
             <input
-              className={`${inputClass} cf-mono`}
+              className={`${inputClass} vela-field__input--mono`}
               style={{ minWidth: 120 }}
               value={tag}
               onChange={(event) => setTag(event.target.value)}
               aria-label="Inbound tag"
             />
           ) : (
-            <span className="cf-mono">{inbound.tag}</span>
+            inbound.tag
           )}
         </td>
         <td>
-          <span className="cf-meta">
-            {inbound.protocol || "—"} · {inbound.network || "—"} ·{" "}
-            {inbound.security || "none"}
-          </span>
+          {inbound.protocol || "—"} · {inbound.network || "—"} ·{" "}
+          {inbound.security || "none"}
         </td>
         <td>
           {links.length} variant{links.length === 1 ? "" : "s"}
         </td>
-        <td className="cf-cell--actions">
-          <span className="cf-inline">
+        <td className="vela-cell--actions">
+          <div className="flex flex-wrap items-center justify-end gap-1">
             {editing ? (
               <>
                 <button
                   type="button"
-                  className="cf-btn cf-btn--primary cf-btn--sm"
+                  className="vela-btn vela-btn--filled vela-btn--sm"
                   disabled={busy}
                   onClick={() => void save()}
                 >
@@ -305,7 +319,7 @@ function InboundRows({
                 </button>
                 <button
                   type="button"
-                  className="cf-btn cf-btn--secondary cf-btn--sm"
+                  className="vela-btn vela-btn--text vela-btn--sm"
                   onClick={() => {
                     setLabel(inbound.label);
                     setTag(inbound.tag);
@@ -320,13 +334,13 @@ function InboundRows({
               <>
                 <button
                   type="button"
-                  className="cf-btn cf-btn--secondary cf-btn--sm"
+                  className="vela-btn vela-btn--text vela-btn--sm"
                   onClick={() => setEditing(true)}
                 >
                   Edit
                 </button>
                 <ConfirmButton
-                  className="cf-btn cf-btn--danger cf-btn--sm"
+                  className="vela-btn vela-btn--text vela-btn--sm vela-btn--danger"
                   message={`Delete "${inbound.id}" from the registry? Only possible when the config no longer declares it and nothing references it.`}
                   onConfirm={() => {
                     void deleteNodeInbound(nodeId, inbound.id).then((result) => {
@@ -342,82 +356,90 @@ function InboundRows({
                 </ConfirmButton>
               </>
             )}
-          </span>
+          </div>
           {error && <ErrorNote>{error}</ErrorNote>}
         </td>
       </tr>
-      <tr className="cf-subrow">
+      <tr className="vela-subrow">
         <td colSpan={5}>
-          <div className="cf-variants">
-            {links.map((link) =>
-              editingLink === link.id ? (
-                <VariantForm
-                  key={link.id}
-                  mode="edit"
-                  nodeId={nodeId}
-                  inbounds={allInbounds}
-                  initial={link}
-                  onSaved={() => {
-                    setEditingLink(null);
-                    onChanged();
-                  }}
-                  onCancel={() => setEditingLink(null)}
-                />
-              ) : (
-                <div key={link.id} className="cf-variant">
-                  <span className="cf-mono">{link.id}</span>
-                  <span className="cf-variant__name">{link.label}</span>
-                  <span className="cf-variant__code">
-                    {JSON.stringify(link.overrides)}
-                  </span>
-                  <button
-                    type="button"
-                    className="cf-btn cf-btn--secondary cf-btn--sm"
-                    onClick={() => setEditingLink(link.id)}
-                  >
-                    Edit
-                  </button>
-                  <ConfirmButton
-                    className="cf-btn cf-btn--danger cf-btn--sm"
-                    message={`Delete variant "${link.id}"? Links for it disappear.`}
-                    onConfirm={() => {
-                      void deleteInboundLink(nodeId, link.id).then((result) => {
-                        if (!result.error) {
-                          onChanged();
-                        }
-                      });
+          {links.length > 0 && (
+            <div className="mb-2 divide-y divide-[color:var(--vela-outline-variant)]">
+              {links.map((link) =>
+                editingLink === link.id ? (
+                  <VariantForm
+                    key={link.id}
+                    mode="edit"
+                    nodeId={nodeId}
+                    inbounds={allInbounds}
+                    initial={link}
+                    onSaved={() => {
+                      setEditingLink(null);
+                      onChanged();
                     }}
+                    onCancel={() => setEditingLink(null)}
+                  />
+                ) : (
+                  <div
+                    key={link.id}
+                    className="flex min-w-0 items-start justify-between gap-4 py-3"
                   >
-                    Delete
-                  </ConfirmButton>
-                </div>
-              ),
-            )}
-            {creating ? (
-              <VariantForm
-                mode="create"
-                nodeId={nodeId}
-                inbounds={allInbounds}
-                initialInboundId={inbound.id}
-                onSaved={() => {
-                  setCreating(false);
-                  onChanged();
-                }}
-                onCancel={() => setCreating(false)}
-              />
-            ) : (
-              <div className="cf-inline">
-                <button
-                  type="button"
-                  className="cf-btn cf-btn--secondary cf-btn--sm"
-                  onClick={() => setCreating(true)}
-                >
-                  <Icon name="plus" />
-                  Add variant
-                </button>
-              </div>
-            )}
-          </div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="vela-mono vela-muted">{link.id}</span>
+                      <span className="vela-title-small">{link.label}</span>
+                      <span className="vela-body-small vela-muted">
+                        {JSON.stringify(link.overrides)}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        className="vela-btn vela-btn--text vela-btn--sm"
+                        onClick={() => setEditingLink(link.id)}
+                      >
+                        Edit
+                      </button>
+                      <ConfirmButton
+                        className="vela-btn vela-btn--text vela-btn--sm vela-btn--danger"
+                        message={`Delete variant "${link.id}"? Links for it disappear.`}
+                        onConfirm={() => {
+                          void deleteInboundLink(nodeId, link.id).then((result) => {
+                            if (!result.error) {
+                              onChanged();
+                            }
+                          });
+                        }}
+                      >
+                        Delete
+                      </ConfirmButton>
+                    </div>
+                  </div>
+                ),
+              )}
+            </div>
+          )}
+          {creating ? (
+            <VariantForm
+              mode="create"
+              nodeId={nodeId}
+              inbounds={allInbounds}
+              initialInboundId={inbound.id}
+              onSaved={() => {
+                setCreating(false);
+                onChanged();
+              }}
+              onCancel={() => setCreating(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              className="vela-btn vela-btn--text vela-btn--sm"
+              style={{ paddingLeft: 0 }}
+              onClick={() => setCreating(true)}
+            >
+              <Icon name="plus" />
+              Add variant
+            </button>
+          )}
         </td>
       </tr>
     </>
@@ -459,7 +481,7 @@ function OutboundRow({
 
   return (
     <tr>
-      <td className="cf-table__first">
+      <td className="vela-table__first">
         {editing ? (
           <input
             className={inputClass}
@@ -469,40 +491,39 @@ function OutboundRow({
             aria-label="Outbound name"
           />
         ) : (
-          <span className="cf-preset__name">{endpoint.label}</span>
+          <div className="vela-stack">
+            <span className="vela-title-small">{endpoint.label}</span>
+            <span className="vela-mono vela-muted">{endpoint.id}</span>
+          </div>
         )}
       </td>
-      <td>
+      <td className="vela-cell--mono">
         {editing ? (
           <input
-            className={`${inputClass} cf-mono`}
+            className={`${inputClass} vela-field__input--mono`}
             style={{ minWidth: 120 }}
             value={tag}
             onChange={(event) => setTag(event.target.value)}
             aria-label="Outbound tag"
           />
         ) : (
-          <span className="cf-mono">{endpoint.tag}</span>
+          endpoint.tag
         )}
       </td>
       <td>
         {endpoint.kind === "block" ? (
-          <Badge tone="idle" dot={false}>
-            not assignable
-          </Badge>
+          <Badge tone="idle">not assignable</Badge>
         ) : (
-          <Badge tone="ok" dot={false}>
-            {endpoint.kind}
-          </Badge>
+          <Badge tone="ok">{endpoint.kind}</Badge>
         )}
       </td>
-      <td className="cf-cell--actions">
-        <span className="cf-inline">
+      <td className="vela-cell--actions">
+        <div className="flex flex-wrap items-center justify-end gap-1">
           {editing ? (
             <>
               <button
                 type="button"
-                className="cf-btn cf-btn--primary cf-btn--sm"
+                className="vela-btn vela-btn--filled vela-btn--sm"
                 disabled={busy}
                 onClick={() => void save()}
               >
@@ -510,7 +531,7 @@ function OutboundRow({
               </button>
               <button
                 type="button"
-                className="cf-btn cf-btn--secondary cf-btn--sm"
+                className="vela-btn vela-btn--text vela-btn--sm"
                 onClick={() => {
                   setLabel(endpoint.label);
                   setTag(endpoint.tag);
@@ -525,13 +546,13 @@ function OutboundRow({
             <>
               <button
                 type="button"
-                className="cf-btn cf-btn--secondary cf-btn--sm"
+                className="vela-btn vela-btn--text vela-btn--sm"
                 onClick={() => setEditing(true)}
               >
                 Edit
               </button>
               <ConfirmButton
-                className="cf-btn cf-btn--danger cf-btn--sm"
+                className="vela-btn vela-btn--text vela-btn--sm vela-btn--danger"
                 message={`Delete "${endpoint.id}" from the registry? Only possible when the config no longer declares it and nothing references it.`}
                 onConfirm={() => {
                   void onDelete().then((message) => {
@@ -545,7 +566,7 @@ function OutboundRow({
               </ConfirmButton>
             </>
           )}
-        </span>
+        </div>
         {error && <ErrorNote>{error}</ErrorNote>}
       </td>
     </tr>
@@ -580,6 +601,7 @@ function VariantForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const attached = inbounds.find((inbound) => inbound.id === inboundId);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -614,16 +636,24 @@ function VariantForm({
   };
 
   return (
-    <form onSubmit={submit} className="cf-card cf-card__body">
-      <div className="cf-section">
-        <span className="cf-label">
+    <form onSubmit={submit} className="vela-card vela-card--tonal mt-4">
+      <div className="vela-card__head">
+        <h3 className="vela-card__title">
           {mode === "create" ? "New variant" : `Edit ${initial?.id}`}
-        </span>
-        {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="cf-formrow">
+        </h3>
+        <span className="vela-card__meta">Attached to {attached?.label ?? "—"}</span>
+      </div>
+      <div className="vela-card__body">
+        {error && (
+          <div className="mb-4">
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <div className="grid gap-4 md:grid-cols-2">
           <Field label="ID" hint="Lowercase letters, digits, hyphens.">
             <input
               className={inputClass}
+              placeholder=" "
               value={id}
               onChange={(event) => setId(event.target.value)}
               disabled={mode === "edit"}
@@ -642,39 +672,43 @@ function VariantForm({
               ))}
             </select>
           </Field>
+          <Field label="Name" hint="Shown in share links for this variant.">
+            <input
+              className={inputClass}
+              placeholder=" "
+              value={label}
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          </Field>
+          <div className="md:col-span-2">
+            <Field label="Overrides (JSON object)" hint="address, port, sni, host, path, …">
+              <textarea
+                className={`${inputClass} vela-field__textarea vela-field__input--mono`}
+                placeholder=" "
+                style={{ minHeight: 96 }}
+                value={overridesText}
+                onChange={(event) => setOverridesText(event.target.value)}
+                spellCheck={false}
+              />
+            </Field>
+          </div>
         </div>
-        <Field label="Name" hint="Shown in share links for this variant.">
-          <input
-            className={inputClass}
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-          />
-        </Field>
-        <Field label="Overrides (JSON object)" hint="address, port, sni, host, path, …">
-          <textarea
-            className="cf-textarea"
-            style={{ minHeight: 96 }}
-            value={overridesText}
-            onChange={(event) => setOverridesText(event.target.value)}
-            spellCheck={false}
-          />
-        </Field>
-        <div className="cf-inline">
-          <button
-            type="submit"
-            className="cf-btn cf-btn--primary cf-btn--sm"
-            disabled={busy}
-          >
-            {busy ? "Saving…" : mode === "create" ? "Create" : "Save"}
-          </button>
-          <button
-            type="button"
-            className="cf-btn cf-btn--secondary cf-btn--sm"
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-        </div>
+      </div>
+      <div className="vela-card__foot">
+        <button
+          type="button"
+          className="vela-btn vela-btn--text vela-btn--sm"
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="vela-btn vela-btn--filled vela-btn--sm"
+          disabled={busy}
+        >
+          {busy ? "Saving…" : mode === "create" ? "Create" : "Save"}
+        </button>
       </div>
     </form>
   );

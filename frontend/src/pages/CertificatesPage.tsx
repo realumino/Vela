@@ -20,6 +20,7 @@ import {
 } from "../api";
 import Badge from "../components/Badge";
 import ConfirmButton from "../components/ConfirmButton";
+import CopyButton from "../components/CopyButton";
 import DnsCredentialCard from "../components/DnsCredentialCard";
 import DownloadButton from "../components/DownloadButton";
 import Drawer from "../components/Drawer";
@@ -28,7 +29,7 @@ import ErrorNote from "../components/ErrorNote";
 import Field from "../components/Field";
 import Icon from "../components/icons";
 import Modal from "../components/Modal";
-import { inputClass, selectClass } from "../components/styles";
+import { inputClass, primaryButton, selectClass } from "../components/styles";
 import type {
   CertDomainOut,
   CertRunOut,
@@ -73,19 +74,15 @@ export default function CertificatesPage() {
   }, []);
 
   return (
-    <div className="cf-page">
-      <header className="cf-pagehead">
-        <div className="cf-pagehead__text">
-          <h1 className="cf-pagehead__title">Certificates</h1>
-          <p className="cf-pagehead__desc">
-            ACME domains issued by this plane, with both environments and the
-            last recorded error.
-          </p>
+    <>
+      <div className="vela-pagehead">
+        <div className="vela-pagehead__text">
+          <h1 className="vela-pagehead__title">Certificates</h1>
         </div>
-        <div className="cf-pagehead__actions">
+        <div className="vela-pagehead__actions">
           <button
             type="button"
-            className="cf-btn cf-btn--secondary"
+            className="vela-btn vela-btn--outlined"
             onClick={() => void load()}
           >
             <Icon name="refresh-cw" />
@@ -93,40 +90,52 @@ export default function CertificatesPage() {
           </button>
           <button
             type="button"
-            className="cf-btn cf-btn--primary"
+            className="vela-btn vela-btn--filled"
             onClick={() => setAdding(true)}
           >
             <Icon name="plus" />
             Add domain
           </button>
         </div>
-      </header>
+      </div>
 
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <DnsCredentialCard />
+      <div className="cert-body">
+        <DnsCredentialCard />
 
-      <div className="cf-toolbar">
-        <div className="cf-toolbar__left">
-          <span className="cf-toolbar__meta">
+        <div className="vela-toolbar">
+          <span className="vela-toolbar__meta">
             {domains === null
               ? "Loading…"
               : `${domains.length} domain${domains.length === 1 ? "" : "s"}`}
           </span>
+          <span className="vela-toolbar__meta">
+            Production and staging certificates
+          </span>
         </div>
-      </div>
 
-      {domains === null ? (
-        <EmptyState>Loading cert domains…</EmptyState>
-      ) : domains.length === 0 ? (
-        <EmptyState>No cert domains yet — add the first one.</EmptyState>
-      ) : (
-        <DomainTable
-          domains={domains}
-          onChanged={() => void load()}
-          onOpenRuns={openRuns}
-        />
-      )}
+        <div className="vela-banner vela-banner--info" role="note">
+          <Icon name="info" />
+          <span>
+            Production issuance is capped at 5 identical certificates per week
+            (50 per registered domain). Staging certificates are swept 7 days
+            after issuance.
+          </span>
+        </div>
+
+        {domains === null ? (
+          <EmptyState>Loading cert domains…</EmptyState>
+        ) : domains.length === 0 ? (
+          <EmptyState>No cert domains yet — add the first one.</EmptyState>
+        ) : (
+          <DomainTable
+            domains={domains}
+            onChanged={() => void load()}
+            onOpenRuns={openRuns}
+          />
+        )}
+      </div>
 
       {adding && (
         <CreateDomainDialog
@@ -147,7 +156,7 @@ export default function CertificatesPage() {
           onClose={() => setRunView(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -192,16 +201,21 @@ function CreateDomainDialog({
     <Modal
       title="Add cert domain"
       description="The plane resolves the zone from the DNS token unless one is picked."
+      icon="shield-check"
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="cf-btn cf-btn--secondary" onClick={onClose}>
+          <button
+            type="button"
+            className="vela-btn vela-btn--text"
+            onClick={onClose}
+          >
             Cancel
           </button>
           <button
             type="submit"
             form="add-domain-form"
-            className="cf-btn cf-btn--primary"
+            className={primaryButton}
             disabled={busy || !name.trim()}
           >
             {busy ? "Creating…" : "Create domain"}
@@ -209,7 +223,7 @@ function CreateDomainDialog({
         </>
       }
     >
-      <form id="add-domain-form" className="cf-section" onSubmit={submit}>
+      <form id="add-domain-form" className="vela-stack" onSubmit={submit}>
         {error && <ErrorNote>{error}</ErrorNote>}
         <Field
           label="Domain"
@@ -217,43 +231,55 @@ function CreateDomainDialog({
         >
           <input
             className={inputClass}
+            placeholder=" "
             value={name}
+            autoComplete="off"
+            spellCheck="false"
             onChange={(event) => setName(event.target.value)}
             aria-label="Domain"
           />
         </Field>
-        {zones.length > 0 && (
-          <Field label="Zone" hint="Optional — auto-detect is the default.">
-            <select
-              className={selectClass}
-              value={zoneId}
-              onChange={(event) => setZoneId(event.target.value)}
-            >
-              <option value="">auto-detect</option>
-              {zones.map((zone) => (
-                <option key={zone.id} value={zone.id}>
-                  {zone.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+        <Field
+          label="Zone"
+          hint={
+            zones.length === 0
+              ? "No zones known — the server resolves the zone from the DNS token."
+              : "Optional — auto-detect is the default."
+          }
+        >
+          <select
+            className={selectClass}
+            value={zoneId}
+            disabled={zones.length === 0}
+            onChange={(event) => setZoneId(event.target.value)}
+          >
+            <option value="">auto-detect</option>
+            {zones.map((zone) => (
+              <option key={zone.id} value={zone.id}>
+                {zone.name}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Renew days" hint="Empty = one third of the lifetime.">
           <input
-            className={inputClass}
+            className={`${inputClass} vela-field__input--mono`}
+            placeholder=" "
             value={renewDays}
             onChange={(event) => setRenewDays(event.target.value)}
             inputMode="numeric"
           />
         </Field>
-        <label className="cf-check">
-          <input
-            type="checkbox"
-            checked={wildcard}
-            onChange={(event) => setWildcard(event.target.checked)}
-          />
-          Include wildcard SAN
-        </label>
+        <div className="dns-check">
+          <label className="vela-check vela-label-large">
+            <input
+              type="checkbox"
+              checked={wildcard}
+              onChange={(event) => setWildcard(event.target.checked)}
+            />
+            <span>Include wildcard SAN</span>
+          </label>
+        </div>
       </form>
     </Modal>
   );
@@ -270,7 +296,7 @@ function DomainTable({
   onOpenRuns: (domainId: string) => void;
 }) {
   const [confirming, setConfirming] = useState<CertDomainOut | null>(null);
-  const [downloadFor, setDownloadFor] = useState<string | null>(null);
+  const [filesFor, setFilesFor] = useState<CertDomainOut | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const act = async (
@@ -296,117 +322,119 @@ function DomainTable({
   };
 
   return (
-    <section className="cf-card cf-card--downloads">
-      <div className="cf-tablewrap">
-        <table className="cf-table">
-          <thead>
-            <tr>
-              <th className="cf-table__first">Domain</th>
-              <th>Production</th>
-              <th>Staging</th>
-              <th>Status</th>
-              <th>Last error</th>
-              <th className="cf-cell--actions">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {domains.map((domain) => (
-              <tr key={domain.id}>
-                <td className="cf-table__first">{domain.name}</td>
-                <td>
-                  <ExpiryCell summary={domain.production_certificate} />
-                </td>
-                <td>
-                  <ExpiryCell summary={domain.staging_certificate} />
-                </td>
-                <td>
-                  <Badge tone={domain.status === "active" ? "ok" : "idle"}>
-                    {domain.status}
-                  </Badge>
-                </td>
-                <td className="max-w-56 truncate" title={domain.last_error ?? ""}>
-                  {domain.last_error ? (
-                    <span className="cf-error">{domain.last_error}</span>
-                  ) : (
-                    <span className="cf-meta">—</span>
-                  )}
-                </td>
-                <td className="cf-cell--actions">
-                  <span className="cf-inline">
-                    <button
-                      type="button"
-                      className="cf-btn cf-btn--secondary cf-btn--sm"
-                      onClick={() => setConfirming(domain)}
-                    >
-                      Issue
-                    </button>
-                    <button
-                      type="button"
-                      className="cf-btn cf-btn--ghost cf-btn--sm"
-                      onClick={() => void act("test-issue", domain)}
-                    >
-                      Test issue
-                    </button>
-                    <button
-                      type="button"
-                      className="cf-btn cf-btn--ghost cf-btn--sm"
-                      onClick={() => onOpenRuns(domain.id)}
-                    >
-                      Runs
-                    </button>
-                    <span className="cf-downloadbar">
+    <div className="vela-card cert-tablecard">
+      <div className="vela-card__body vela-card__body--flush">
+        <div className="vela-tablewrap">
+          <table className="vela-table vela-table--fixed cert-table">
+            <caption className="cert-caption">
+              ACME domains with production and staging expiry, status and the
+              last recorded error
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" className="vela-table__first cert-col--domain">
+                  Domain
+                </th>
+                <th scope="col" className="cert-col--prod">
+                  Production
+                </th>
+                <th scope="col" className="cert-col--stage">
+                  Staging
+                </th>
+                <th scope="col" className="cert-col--status">
+                  Status
+                </th>
+                <th scope="col" className="cert-col--error">
+                  Last error
+                </th>
+                <th scope="col" className="vela-cell--actions cert-col--actions">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {domains.map((domain) => (
+                <tr key={domain.id}>
+                  <td className="vela-table__first">
+                    <span className="vela-title-small cert-domain" title={domain.name}>
+                      {domain.name}
+                    </span>
+                  </td>
+                  <td>
+                    <ExpiryCell summary={domain.production_certificate} />
+                  </td>
+                  <td>
+                    <ExpiryCell summary={domain.staging_certificate} />
+                  </td>
+                  <td>
+                    <Badge tone={domain.status === "active" ? "ok" : "idle"}>
+                      {domain.status}
+                    </Badge>
+                  </td>
+                  <td>
+                    {domain.last_error ? (
+                      <span className="cert-err">{domain.last_error}</span>
+                    ) : (
+                      <span className="cert-dash">—</span>
+                    )}
+                  </td>
+                  <td className="vela-cell--actions">
+                    <div className="cert-actions">
                       <button
                         type="button"
-                        className="cf-iconbtn"
-                        aria-label={`Download ${domain.name}`}
+                        className="vela-btn vela-btn--filled vela-btn--sm"
+                        onClick={() => setConfirming(domain)}
+                      >
+                        Issue
+                      </button>
+                      <button
+                        type="button"
+                        className="vela-btn vela-btn--text vela-btn--sm"
+                        onClick={() => void act("test-issue", domain)}
+                      >
+                        Test issue
+                      </button>
+                      <button
+                        type="button"
+                        className="vela-btn vela-btn--text vela-btn--sm"
+                        onClick={() => onOpenRuns(domain.id)}
+                      >
+                        Runs
+                      </button>
+                      <button
+                        type="button"
+                        className="vela-iconbtn vela-iconbtn--sm"
+                        aria-label={`Certificate files for ${domain.name}`}
                         aria-haspopup="dialog"
-                        aria-expanded={downloadFor === domain.id}
-                        onClick={() =>
-                          setDownloadFor(
-                            downloadFor === domain.id ? null : domain.id,
-                          )
-                        }
+                        onClick={() => setFilesFor(domain)}
                       >
                         <Icon name="download" />
                       </button>
-                      {downloadFor === domain.id && (
-                        <div
-                          className="cf-downloadpop"
-                          role="dialog"
-                          aria-label={`Download ${domain.name}`}
-                        >
-                          <h3 className="cf-downloadpop__title">Download</h3>
-                          <DownloadGroup
-                            label="Production"
-                            summary={domain.production_certificate}
-                          />
-                          <DownloadGroup
-                            label="Staging"
-                            summary={domain.staging_certificate}
-                          />
-                        </div>
-                      )}
-                    </span>
-                    <ConfirmButton
-                      className="cf-iconbtn"
-                      ariaLabel={`Delete ${domain.name}`}
-                      message={`Delete cert domain ${domain.name}? Nodes lose access on their next sync.`}
-                      onConfirm={() => void act("delete", domain)}
-                    >
-                      <Icon name="trash-2" />
-                    </ConfirmButton>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                      <ConfirmButton
+                        className="vela-iconbtn vela-iconbtn--sm"
+                        ariaLabel={`Delete ${domain.name}`}
+                        message={`Delete cert domain ${domain.name}? Nodes lose access on their next sync.`}
+                        onConfirm={() => void act("delete", domain)}
+                      >
+                        <Icon name="trash-2" />
+                      </ConfirmButton>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {error && (
+          <div className="vela-card__body">
+            <ErrorNote>{error}</ErrorNote>
+          </div>
+        )}
+        <p className="vela-card__note">
+          Production issuance asks you to type the domain name to confirm;
+          staging certificates are never renewed.
+        </p>
       </div>
-      {error && <ErrorNote>{error}</ErrorNote>}
-      <p className="cf-card__note">
-        Production issuance asks you to type the domain name to confirm; staging
-        certificates are never renewed.
-      </p>
       {confirming && (
         <IssueConfirmDialog
           domain={confirming}
@@ -417,7 +445,13 @@ function DomainTable({
           onClose={() => setConfirming(null)}
         />
       )}
-    </section>
+      {filesFor && (
+        <CertificateFilesDialog
+          domain={filesFor}
+          onClose={() => setFilesFor(null)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -428,53 +462,16 @@ function ExpiryCell({
   summary: CertDomainOut["production_certificate"];
 }) {
   if (!summary) {
-    return <span className="cf-meta">—</span>;
+    return <span className="cert-dash">—</span>;
   }
   const days = daysUntilIso(summary.not_after);
   return (
-    <span className="cf-inline">
+    <span className="cert-env">
       <Badge tone={certTone(days)}>{expiryText(days)}</Badge>
       {summary.environment === "staging" && (
-        <span className="cf-badge cf-badge--outline">staging</span>
+        <span className="vela-badge vela-badge--outline">staging</span>
       )}
     </span>
-  );
-}
-
-/** One environment's downloads inside the row's download popover. */
-function DownloadGroup({
-  label,
-  summary,
-}: {
-  label: string;
-  summary: CertificateSummaryOut | null;
-}) {
-  return (
-    <div className="cf-downloadpop__group">
-      <p className="cf-downloadpop__label">{label}</p>
-      <div className="cf-downloadpop__actions">
-        {summary ? (
-          <>
-            <DownloadButton
-              certificateId={summary.id}
-              file="fullchain"
-              className="cf-btn cf-btn--secondary cf-btn--sm"
-            >
-              fullchain
-            </DownloadButton>
-            <DownloadButton
-              certificateId={summary.id}
-              file="key"
-              className="cf-btn cf-btn--secondary cf-btn--sm"
-            >
-              key
-            </DownloadButton>
-          </>
-        ) : (
-          <span className="cf-meta">Not issued</span>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -494,15 +491,20 @@ function IssueConfirmDialog({
     <Modal
       title={`Issue production certificate for ${domain.name}`}
       description="This issues a Let's Encrypt production certificate — rate limits apply. Type the domain name to confirm."
+      icon="shield-check"
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="cf-btn cf-btn--secondary" onClick={onClose}>
+          <button
+            type="button"
+            className="vela-btn vela-btn--text"
+            onClick={onClose}
+          >
             Cancel
           </button>
           <button
             type="button"
-            className="cf-btn cf-btn--primary"
+            className={primaryButton}
             disabled={!ready}
             onClick={() => onConfirm(text.trim())}
           >
@@ -511,15 +513,145 @@ function IssueConfirmDialog({
         </>
       }
     >
-      <input
-        className={inputClass}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        aria-label="Type the domain name to confirm"
-      />
-      <p className="cf-hint">Must match the domain exactly; it is the confirmation.</p>
+      <div className="vela-banner vela-banner--warning" role="note">
+        <Icon name="alert-triangle" />
+        <span>
+          Let&apos;s Encrypt allows 5 identical certificates per week for this
+          name set; failed validations count against a separate limit.
+        </span>
+      </div>
+      <Field label="Type the domain name to confirm">
+        <input
+          className={inputClass}
+          placeholder=" "
+          value={text}
+          autoComplete="off"
+          spellCheck="false"
+          onChange={(event) => setText(event.target.value)}
+          aria-label="Type the domain name to confirm"
+        />
+      </Field>
+      <p className="vela-body-small vela-muted">
+        Must match the domain exactly; it is the confirmation.
+      </p>
     </Modal>
   );
+}
+
+/** Both environments' file metadata and downloads, one card each. */
+function CertificateFilesDialog({
+  domain,
+  onClose,
+}: {
+  domain: CertDomainOut;
+  onClose: () => void;
+}) {
+  const summaries = [
+    domain.production_certificate,
+    domain.staging_certificate,
+  ].filter((summary): summary is CertificateSummaryOut => summary !== null);
+
+  return (
+    <Modal
+      title="Certificate files"
+      description={`${domain.name} · downloads save as {certificate-id}.{file}.pem`}
+      icon="file-lock"
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          {summaries[0] && (
+            <CopyButton
+              text={summaries[0].fingerprint_sha256}
+              label="Copy fingerprint"
+            />
+          )}
+          <button
+            type="button"
+            className="vela-btn vela-btn--filled"
+            onClick={onClose}
+          >
+            Done
+          </button>
+        </>
+      }
+    >
+      {summaries.length === 0 ? (
+        <EmptyState>No certificate issued for this domain yet.</EmptyState>
+      ) : (
+        summaries.map((summary) => (
+          <CertificatePanel key={summary.id} summary={summary} />
+        ))
+      )}
+    </Modal>
+  );
+}
+
+/** One environment's metadata and its four PEM downloads. */
+function CertificatePanel({ summary }: { summary: CertificateSummaryOut }) {
+  return (
+    <section className="vela-card">
+      <div className="vela-card__head">
+        <h3 className="vela-card__title">
+          {summary.environment === "production" ? "Production" : "Staging"}
+        </h3>
+        <span
+          className={
+            summary.environment === "production"
+              ? "vela-badge vela-badge--success"
+              : "vela-badge vela-badge--warning"
+          }
+        >
+          current
+        </span>
+      </div>
+      <div className="vela-card__body">
+        <div className="cert-detail">
+          <div className="cert-detail__row">
+            <span className="cert-detail__label">Serial</span>
+            <span className="cert-detail__value">{shortText(summary.serial)}</span>
+          </div>
+          <div className="cert-detail__row">
+            <span className="cert-detail__label">SHA-256 fingerprint</span>
+            <span className="cert-detail__value" title={summary.fingerprint_sha256}>
+              {shortText(summary.fingerprint_sha256)}
+            </span>
+          </div>
+          <div className="cert-detail__row">
+            <span className="cert-detail__label">SANs</span>
+            <span className="cert-detail__value">{summary.sans.join(", ")}</span>
+          </div>
+          <div className="cert-detail__row">
+            <span className="cert-detail__label">Validity</span>
+            <span className="cert-detail__value">
+              {summary.not_before} → {summary.not_after}
+            </span>
+          </div>
+          <div className="cert-detail__row">
+            <span className="cert-detail__label">Profile</span>
+            <span className="cert-detail__value">{summary.profile}</span>
+          </div>
+        </div>
+        <div className="cert-downloads pt-4">
+          {(["cert", "chain", "fullchain", "key"] as const).map((file) => (
+            <DownloadButton
+              key={file}
+              certificateId={summary.id}
+              file={file}
+              className="vela-btn vela-btn--outlined vela-btn--sm"
+            >
+              {file}
+            </DownloadButton>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The first eight characters, for serials and fingerprints. */
+function shortText(value: string): string {
+  return value.length > 18 ? `${value.slice(0, 18)}…` : value;
 }
 
 /** The runs drawer: status/phase/error verbatim, newest first. */
@@ -544,22 +676,31 @@ function RunsDrawer({
       }
       onClose={onClose}
       footer={
-        <button
-          type="button"
-          className="cf-btn cf-btn--secondary"
-          onClick={onRefresh}
-        >
-          <Icon name="refresh-cw" />
-          Refresh
-        </button>
+        <>
+          <button
+            type="button"
+            className="vela-btn vela-btn--text"
+            onClick={onRefresh}
+          >
+            <Icon name="refresh-cw" />
+            Refresh
+          </button>
+          <button
+            type="button"
+            className="vela-btn vela-btn--filled"
+            onClick={onClose}
+          >
+            Done
+          </button>
+        </>
       }
     >
       {runs.length === 0 ? (
         <EmptyState>No runs recorded yet.</EmptyState>
       ) : (
         runs.map((run) => (
-          <div key={run.id} className="cf-run">
-            <div className="cf-run__meta">
+          <div key={run.id} className="cert-run">
+            <div className="cert-run__meta">
               <Badge
                 tone={
                   run.status === "succeeded"
@@ -571,14 +712,14 @@ function RunsDrawer({
               >
                 {run.status}
               </Badge>
-              <span className="cf-mono">{run.phase || "—"}</span>
+              <span className="vela-mono">{run.phase || "—"}</span>
               <span>
                 {run.trigger} · {run.environment}
               </span>
               <span>{run.created_at}</span>
             </div>
-            {run.error && <p className="cf-run__error">{run.error}</p>}
-            <pre className="cf-steps">{stepChain(run)}</pre>
+            {run.error && <p className="cert-run__error">{run.error}</p>}
+            <pre className="vela-code">{stepChain(run)}</pre>
           </div>
         ))
       )}

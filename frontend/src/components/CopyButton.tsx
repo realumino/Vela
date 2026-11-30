@@ -31,7 +31,7 @@ export default function CopyButton({
     <button
       type="button"
       onClick={copy}
-      className="cf-btn cf-btn--secondary cf-btn--sm"
+      className="vela-btn vela-btn--text vela-btn--sm"
     >
       <Icon name="copy" />
       {copied ? "Copied" : label}

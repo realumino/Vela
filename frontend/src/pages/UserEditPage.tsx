@@ -26,6 +26,8 @@ import Badge from "../components/Badge";
 import EmptyState from "../components/EmptyState";
 import ErrorNote from "../components/ErrorNote";
 import Field from "../components/Field";
+import Icon from "../components/icons";
+import { usePageHeader } from "../components/PageHeader";
 import { inputClass, selectClass } from "../components/styles";
 import SubscriptionCard from "../components/SubscriptionCard";
 import type {
@@ -72,6 +74,12 @@ export default function UserEditPage() {
   const [usernameInput, setUsernameInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  usePageHeader(
+    isEdit
+      ? { title: username!, sub: `Users / ${username}` }
+      : { title: "New user", sub: "Users / new" },
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -144,35 +152,28 @@ export default function UserEditPage() {
   };
 
   if (nodes === null) {
-    return (
-      <div className="cf-page">
-        <EmptyState>Loading user…</EmptyState>
-      </div>
-    );
+    return <EmptyState>Loading user…</EmptyState>;
   }
 
   return (
-    <div className="cf-page">
-      <header className="cf-pagehead">
-        <div className="cf-pagehead__text">
-          <h1 className="cf-pagehead__title">
-            {isEdit ? username : "New user"}
+    <>
+      <div className="vela-pagehead">
+        <div className="vela-pagehead__text">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <h1 className="vela-pagehead__title min-w-0 truncate">
+              {isEdit ? username : "New user"}
+            </h1>
             {isEdit && (
               <Badge tone={global.status === "active" ? "ok" : "idle"}>
                 {global.status}
               </Badge>
             )}
-          </h1>
-          <p className="cf-pagehead__desc">
-            {isEdit
-              ? "Edit access per node; unchecking a node removes its access row on save."
-              : "Create an account, then choose which nodes it may use."}
-          </p>
+          </div>
         </div>
-        <div className="cf-pagehead__actions">
+        <div className="vela-pagehead__actions">
           <button
             type="button"
-            className="cf-btn cf-btn--secondary"
+            className="vela-btn vela-btn--text"
             onClick={() => navigate("/users")}
           >
             Cancel
@@ -180,135 +181,140 @@ export default function UserEditPage() {
           <button
             type="submit"
             form="user-form"
-            className="cf-btn cf-btn--primary"
+            className="vela-btn vela-btn--filled"
             disabled={busy}
           >
+            <Icon name={isEdit ? "check" : "plus"} />
             {busy ? "Saving…" : isEdit ? "Save changes" : "Create user"}
           </button>
         </div>
-      </header>
+      </div>
 
-      {error && <ErrorNote>{error}</ErrorNote>}
+      {error && (
+        <div className="mb-4">
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+      )}
 
       <form id="user-form" onSubmit={submit}>
-        <div className="cf-formgrid">
-          <div className="cf-formgrid__main">
-            <section className="cf-card">
-              <div className="cf-card__head">
-                <h2 className="cf-card__title">User</h2>
-                <span className="cf-card__meta">
-                  {isEdit ? username : "not created yet"}
-                </span>
+        <div className="page-split">
+          <div className="page-split__main">
+            <section className="vela-card" aria-labelledby="user-card-title">
+              <div className="vela-card__head">
+                <h2 className="vela-card__title" id="user-card-title">
+                  User
+                </h2>
+                {isEdit && (
+                  <span className="vela-card__meta">{username}</span>
+                )}
               </div>
-              <div className="cf-card__body">
-                <div className="cf-section">
-                  <div className="cf-formrow">
-                    <div className="cf-field">
-                      <span className="cf-label">Username</span>
-                      {isEdit ? (
-                        <p className="cf-mono">{username}</p>
-                      ) : (
-                        <>
-                          <input
-                            className={inputClass}
-                            value={usernameInput}
-                            onChange={(event) =>
-                              setUsernameInput(event.target.value)
-                            }
-                            aria-label="Username"
-                          />
-                          <p className="cf-hint">
-                            At most 32 characters; no spaces and no '@'.
-                          </p>
-                        </>
-                      )}
-                    </div>
-                    <Field label="Note">
+              <div className="vela-card__body flex flex-col gap-5">
+                {isEdit ? (
+                  <Field
+                    label="Username"
+                    hint="The username is permanent; it cannot be changed after creation."
+                  >
+                    <input
+                      className={`${inputClass} vela-field__input--mono`}
+                      value={username}
+                      placeholder=" "
+                      disabled
+                      aria-label="Username"
+                    />
+                  </Field>
+                ) : (
+                  <Field
+                    label="Username"
+                    hint="At most 32 characters; no spaces and no '@'."
+                  >
+                    <input
+                      className={`${inputClass} vela-field__input--mono`}
+                      placeholder=" "
+                      value={usernameInput}
+                      autoComplete="off"
+                      spellCheck="false"
+                      onChange={(event) => setUsernameInput(event.target.value)}
+                      aria-label="Username"
+                    />
+                  </Field>
+                )}
+
+                <Field label="Note" hint={isEdit ? undefined : "Optional."}>
+                  <input
+                    className={inputClass}
+                    placeholder=" "
+                    value={global.note}
+                    autoComplete="off"
+                    onChange={(event) =>
+                      setGlobal({ ...global, note: event.target.value })
+                    }
+                    aria-label="Note"
+                  />
+                </Field>
+
+                <Field label="Status">
+                  <select
+                    className={selectClass}
+                    value={global.status}
+                    onChange={(event) =>
+                      setGlobal({ ...global, status: event.target.value })
+                    }
+                  >
+                    <option value="active">active</option>
+                    <option value="disabled">disabled</option>
+                  </select>
+                </Field>
+
+                <div className="flex flex-col gap-3.5">
+                  <label className="vela-check vela-label-large">
+                    <input
+                      type="checkbox"
+                      checked={global.hasExpire}
+                      onChange={(event) =>
+                        setGlobal({ ...global, hasExpire: event.target.checked })
+                      }
+                    />
+                    <span>Expires at a date</span>
+                  </label>
+                  {global.hasExpire && (
+                    <Field label="Expiry" hint="Leave empty for no expiry.">
                       <input
-                        className={inputClass}
-                        value={global.note}
+                        type="datetime-local"
+                        className={`${inputClass} vela-field__input--mono`}
+                        placeholder=" "
+                        value={global.expireLocal}
                         onChange={(event) =>
-                          setGlobal({ ...global, note: event.target.value })
+                          setGlobal({
+                            ...global,
+                            expireLocal: event.target.value,
+                          })
                         }
-                        aria-label="Note"
+                        aria-label="Expiry date"
                       />
                     </Field>
-                  </div>
-                  <div className="cf-formrow">
-                    <Field label="Status">
-                      <select
-                        className={selectClass}
-                        value={global.status}
-                        onChange={(event) =>
-                          setGlobal({ ...global, status: event.target.value })
-                        }
-                      >
-                        <option value="active">active</option>
-                        <option value="disabled">disabled</option>
-                      </select>
-                    </Field>
-                    <div className="cf-field">
-                      <span className="cf-label">Expiry</span>
-                      <label className="cf-check">
-                        <input
-                          type="checkbox"
-                          checked={global.hasExpire}
-                          onChange={(event) =>
-                            setGlobal({ ...global, hasExpire: event.target.checked })
-                          }
-                        />
-                        Expires at a date
-                      </label>
-                      {global.hasExpire && (
-                        <input
-                          type="datetime-local"
-                          className={`${inputClass} mt-2`}
-                          value={global.expireLocal}
-                          onChange={(event) =>
-                            setGlobal({ ...global, expireLocal: event.target.value })
-                          }
-                          aria-label="Expiry date"
-                        />
-                      )}
-                      <span className="cf-hint">Leave empty for no expiry.</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
-              </div>
-              <div className="cf-card__foot">
-                <button
-                  type="button"
-                  className="cf-btn cf-btn--secondary"
-                  onClick={() => navigate("/users")}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="cf-btn cf-btn--primary"
-                  disabled={busy}
-                >
-                  {busy ? "Saving…" : isEdit ? "Save changes" : "Create user"}
-                </button>
               </div>
             </section>
 
-            <section className="cf-card">
-              <div className="cf-card__head">
-                <h2 className="cf-card__title">Access by node</h2>
-                <span className="cf-card__meta">
+            <section className="vela-card" aria-labelledby="access-card-title">
+              <div className="vela-card__head">
+                <h2 className="vela-card__title" id="access-card-title">
+                  Access by node
+                </h2>
+                <span className="vela-card__meta">
                   {nodes.length} node{nodes.length === 1 ? "" : "s"}
                 </span>
               </div>
-              <div className="cf-card__body cf-card__body--flush">
+              <div className="vela-card__body vela-card__body--flush">
                 {nodes.length === 0 ? (
-                  <div className="cf-card__body">
-                    <span className="cf-meta">
+                  <div className="vela-card__body">
+                    <span className="vela-body-small vela-muted">
                       No nodes exist yet — create one first.
                     </span>
                   </div>
                 ) : (
-                  <div className="cf-nodeaccess">
+                  <div>
                     {nodes.map((node) => (
                       <AccessSection
                         key={node.id}
@@ -319,14 +325,16 @@ export default function UserEditPage() {
                           setForm((current) => toggleNode(current, node.id))
                         }
                         onToggleOption={(list, id) =>
-                          setForm((current) => toggleOption(current, node.id, list, id))
+                          setForm((current) =>
+                            toggleOption(current, node.id, list, id),
+                          )
                         }
                       />
                     ))}
                   </div>
                 )}
               </div>
-              <p className="cf-card__note">
+              <p className="vela-card__note">
                 Access is authoritative: a node left unchecked is removed from
                 the user&apos;s access map on save. BLOCK is never offered — it is
                 the fallback route.
@@ -334,14 +342,27 @@ export default function UserEditPage() {
             </section>
           </div>
 
-          {isEdit && (
-            <aside className="cf-rail">
+          <aside className="page-split__rail" aria-label="Subscription">
+            {isEdit ? (
               <SubscriptionCard username={username!} />
-            </aside>
-          )}
+            ) : (
+              <div className="vela-card vela-card--tonal">
+                <div className="vela-card__head">
+                  <h2 className="vela-card__title">Subscription</h2>
+                  <span className="vela-card__meta">after creation</span>
+                </div>
+                <div className="vela-card__body">
+                  <p className="vela-body-small vela-muted">
+                    A subscription URL is minted after the user exists; generate
+                    or rotate it from the user page.
+                  </p>
+                </div>
+              </div>
+            )}
+          </aside>
         </div>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -361,39 +382,45 @@ function AccessSection({
 }) {
   const authorized = section?.authorized ?? false;
   return (
-    <>
-      <div className="cf-nodeaccess__row">
-        <label className="cf-switch">
+    <div className="border-t border-[var(--vela-outline-variant)] first:border-t-0">
+      <div className="flex items-center justify-between gap-4 px-5 py-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <span className="vela-title-small min-w-0 truncate">
+              {node.label}
+            </span>
+            {authorized ? (
+              <Badge tone="ok">authorized</Badge>
+            ) : node.has_config ? (
+              <Badge tone="idle">no access</Badge>
+            ) : (
+              <Badge tone="idle">no config</Badge>
+            )}
+          </div>
+          <p className="flex min-w-0 flex-wrap items-center gap-2 m-0">
+            <span className="vela-mono">{node.id}</span>
+            <span className="vela-body-small vela-muted">
+              {endpoints.inbounds.length} inbound
+              {endpoints.inbounds.length === 1 ? "" : "s"} ·{" "}
+              {assignableExits(endpoints)} exit
+              {assignableExits(endpoints) === 1 ? "" : "s"}
+            </span>
+          </p>
+        </div>
+        <label className="vela-switch">
           <input
             type="checkbox"
             checked={authorized}
             onChange={onToggleNode}
             aria-label={`Authorize this user on ${node.label}`}
           />
-          <span className="cf-switch__track">
-            <span className="cf-switch__thumb" />
+          <span className="vela-switch__track">
+            <span className="vela-switch__thumb" />
           </span>
         </label>
-        <div className="cf-nodeaccess__id">
-          <span className="cf-nodeaccess__name">{node.label}</span>
-          <span className="cf-mono">{node.id}</span>
-          <span className="cf-meta">
-            {endpoints.inbounds.length} inbound
-            {endpoints.inbounds.length === 1 ? "" : "s"} ·{" "}
-            {assignableExits(endpoints)} exit
-            {assignableExits(endpoints) === 1 ? "" : "s"}
-          </span>
-        </div>
-        {authorized ? (
-          <span className="cf-badge cf-badge--ok">authorized</span>
-        ) : node.has_config ? (
-          <span className="cf-meta">no access</span>
-        ) : (
-          <span className="cf-badge cf-badge--idle">no config</span>
-        )}
       </div>
       {authorized && section && (
-        <div className="cf-nodeaccess__panel">
+        <div className="grid gap-x-6 gap-y-4 border-t border-[var(--vela-outline-variant)] bg-[var(--vela-surface-container-low)] px-5 pb-4 pt-3.5 md:grid-cols-2">
           <OptionList
             label="Allowed inbounds"
             options={optionsFor("inbound", endpoints, section.allowedInbounds)}
@@ -408,7 +435,7 @@ function AccessSection({
           />
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -430,15 +457,15 @@ function OptionList({
   onToggle: (id: string) => void;
 }) {
   return (
-    <div className="cf-optionlist">
-      <p className="cf-optionlist__label">{label}</p>
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <p className="vela-label-medium vela-muted m-0">{label}</p>
       {options.length === 0 ? (
-        <span className="cf-meta">
+        <span className="vela-body-small vela-muted">
           None available — the node has no config, or declares none.
         </span>
       ) : (
         options.map((option) => (
-          <label key={option.id} className="cf-option">
+          <label key={option.id} className="vela-check">
             <input
               type="checkbox"
               checked={checked.includes(option.id)}
@@ -446,7 +473,7 @@ function OptionList({
             />
             <span>{option.label}</span>
             {option.missing && <Badge tone="warn">missing</Badge>}
-            <span className="cf-option__tag">{option.detail}</span>
+            <span className="vela-mono vela-muted">{option.detail}</span>
           </label>
         ))
       )}

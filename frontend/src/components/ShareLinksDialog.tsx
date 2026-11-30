@@ -16,7 +16,6 @@ import EmptyState from "./EmptyState";
 import ErrorNote from "./ErrorNote";
 import Icon from "./icons";
 import SubscriptionCard from "./SubscriptionCard";
-import { secondaryButton } from "./styles";
 import type { ShareLink } from "../types";
 
 export default function ShareLinksDialog({
@@ -71,7 +70,11 @@ export default function ShareLinksDialog({
               label="Copy all"
             />
           )}
-          <button type="button" className="cf-btn cf-btn--primary" onClick={onClose}>
+          <button
+            type="button"
+            className="vela-btn vela-btn--filled"
+            onClick={onClose}
+          >
             Done
           </button>
         </>
@@ -80,11 +83,11 @@ export default function ShareLinksDialog({
       <SubscriptionCard username={username} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {warnings.length > 0 && (
-        <div className="cf-alert cf-alert--warn">
+        <div className="vela-banner vela-banner--warning">
           <Icon name="alert-triangle" />
           <span>
             {warnings.map((warning) => (
-              <span key={warning} className="cf-stack">
+              <span key={warning} className="vela-stack">
                 {warning}
               </span>
             ))}
@@ -120,17 +123,19 @@ function LinkItem({
   onToggleQr: () => void;
 }) {
   return (
-    <div className="cf-linkitem">
-      <div className="cf-linkitem__head">
-        <span className="cf-linkitem__name">
-          {link.label ?? `${link.inbound} → ${link.outbound}`}
-        </span>
-        <span className="cf-mono">{link.email}</span>
-      </div>
-      <span className="cf-uri">{link.uri}</span>
-      <div className="cf-inline">
+    <article className="vela-linkitem">
+      <span className="vela-title-small">
+        {link.label ?? `${link.inbound} → ${link.outbound}`}
+      </span>
+      <span className="vela-mono vela-muted">{link.email}</span>
+      <p className="vela-uri">{link.uri}</p>
+      <div className="vela-inline">
         <CopyButton text={link.uri} />
-        <button type="button" className={secondaryButton} onClick={onToggleQr}>
+        <button
+          type="button"
+          className="vela-btn vela-btn--text vela-btn--sm"
+          onClick={onToggleQr}
+        >
           <Icon name="qr-code" />
           {showQr ? "Hide QR" : "QR"}
         </button>
@@ -140,6 +145,6 @@ function LinkItem({
           <QRCodeSVG value={link.uri} size={176} marginSize={2} />
         </div>
       )}
-    </div>
+    </article>
   );
 }

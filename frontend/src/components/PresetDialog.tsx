@@ -18,7 +18,7 @@ import ErrorNote from "./ErrorNote";
 import Field from "./Field";
 import Icon from "./icons";
 import Modal from "./Modal";
-import { inputClass, primaryButton, secondaryButton, selectClass } from "./styles";
+import { inputClass, primaryButton, selectClass } from "./styles";
 import type { PresetBuildOut, PresetOut } from "../types";
 
 export default function PresetDialog({
@@ -65,7 +65,14 @@ export default function PresetDialog({
         <>
           <button
             type="button"
-            className={secondaryButton}
+            className="vela-btn vela-btn--text"
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="vela-btn vela-btn--text"
             disabled={busy}
             onClick={() => void build()}
           >
@@ -93,7 +100,7 @@ export default function PresetDialog({
         </>
       }
     >
-      <div className="cf-formrow">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         {preset.fields.map((field) => (
           <Field key={field.name} label={field.label} hint={field.hint}>
             {field.choices && field.choices.length > 0 ? (
@@ -112,7 +119,8 @@ export default function PresetDialog({
               </select>
             ) : (
               <input
-                className={inputClass}
+                className={`${inputClass} vela-field__input--mono`}
+                placeholder=" "
                 value={values[field.name] ?? ""}
                 onChange={(event) =>
                   setValues({ ...values, [field.name]: event.target.value })
@@ -123,25 +131,33 @@ export default function PresetDialog({
         ))}
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
-      {preview && (
-        <>
-          {preview.warnings.length > 0 && (
-            <div className="cf-alert cf-alert--warn">
-              <Icon name="alert-triangle" />
-              <span>
-                {preview.warnings.map((warning) => (
-                  <span key={warning} className="cf-stack">
-                    {warning}
-                  </span>
-                ))}
+      {preview && preview.warnings.length > 0 && (
+        <div className="vela-banner vela-banner--warning">
+          <Icon name="alert-triangle" />
+          <span>
+            {preview.warnings.map((warning) => (
+              <span key={warning} className="vela-stack">
+                {warning}
               </span>
-            </div>
-          )}
-          <div className="cf-stack">
-            <span className="cf-label">Preview</span>
-            <pre className="cf-code">{JSON.stringify(preview.config, null, 2)}</pre>
+            ))}
+          </span>
+        </div>
+      )}
+      {preview && (
+        <div className="vela-card vela-card--tonal">
+          <div className="vela-card__head">
+            <h3 className="vela-card__title">Preview</h3>
+            <span className="vela-card__meta">merged document</span>
           </div>
-        </>
+          <div className="vela-card__body vela-card__body--flush">
+            <pre className="vela-code preset-preview">
+              {JSON.stringify(preview.config, null, 2)}
+            </pre>
+          </div>
+          <p className="vela-card__note">
+            The merged document is not saved until you press Save config.
+          </p>
+        </div>
       )}
     </Modal>
   );

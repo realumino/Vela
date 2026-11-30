@@ -31,7 +31,6 @@ import ConfirmButton from "../components/ConfirmButton";
 import ErrorNote from "../components/ErrorNote";
 import HashChip from "../components/HashChip";
 import Icon from "../components/icons";
-import JsonPanel from "../components/JsonPanel";
 import PresetDialog from "../components/PresetDialog";
 import { relativeTime, shortHash } from "../lib/format";
 import type { NodeRuntimeOut, PresetCatalogOut } from "../types";
@@ -150,207 +149,240 @@ export default function NodeConfigPage() {
     catalog?.presets.find((preset) => preset.id === presetOpen) ?? null;
 
   return (
-    <div className="cf-cfg">
-      <div className="cf-cfg__main">
-        {error && <ErrorNote>{error}</ErrorNote>}
+    <>
+      <div className="nodec-grid">
+        <div className="nodec-main">
+          {error && <ErrorNote>{error}</ErrorNote>}
 
-        <form onSubmit={save} className="cf-card cf-editor">
-          <div className="cf-card__head">
-            <h2 className="cf-card__title">Config document</h2>
-            <span className="cf-card__meta">
-              Local tags only — a qualified name is rejected, not rewritten.
-            </span>
-          </div>
-          <div className="cf-card__body cf-card__body--flush">
-            <div className="cf-card__body">
-              <label className="cf-field" htmlFor="config-json">
-                <span className="cf-label">Document</span>
-              </label>
+          <form onSubmit={save} className="vela-card">
+            <div className="vela-card__head">
+              <h2 className="vela-card__title">Config document</h2>
+              <span className="vela-card__meta">
+                Local tags only — a qualified name is rejected, not rewritten.
+              </span>
             </div>
-            <textarea
-              className="cf-textarea"
-              id="config-json"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              spellCheck={false}
-              aria-label="Config JSON"
-            />
-            <div className="cf-card__body">
-              <p className="cf-hint">
+            <div className="vela-card__body">
+              <div className="vela-field vela-field--filled nodec-field">
+                <textarea
+                  className="vela-field__input vela-field__textarea vela-field__input--mono nodec-editor"
+                  id="config-json"
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  spellCheck={false}
+                  aria-label="Config JSON"
+                />
+              </div>
+              <p className="nodec-support">
                 The authored document: inbounds, outbounds and routing. The
                 plane adds clients, keys and per-user rules when it renders.
               </p>
+              {notice ? (
+                <div
+                  className={`vela-banner vela-banner--${notice.ok ? "success" : "error"} mt-3`}
+                >
+                  <Icon name={notice.ok ? "check" : "alert-triangle"} />
+                  <span>{notice.text}</span>
+                </div>
+              ) : authored === null ? (
+                <p className="nodec-support">
+                  This node has no config yet — start from the base config, add a
+                  preset, then save.
+                </p>
+              ) : null}
             </div>
-            {(notice || authored === null) && (
-              <div className="cf-card__body">
-                {notice ? (
-                  <div
-                    className={`cf-alert cf-alert--${notice.ok ? "ok" : "bad"}`}
-                  >
-                    <Icon name={notice.ok ? "check" : "alert-triangle"} />
-                    <span>{notice.text}</span>
-                  </div>
-                ) : (
-                  <span className="cf-meta">
-                    This node has no config yet — start from the base config, add
-                    a preset, then save.
+            <div className="vela-card__foot nodec-editorfoot">
+              <button
+                type="button"
+                className="vela-btn vela-btn--text"
+                onClick={() => {
+                  const document = authored ?? null;
+                  setText(document === null ? "" : JSON.stringify(document, null, 2));
+                  setNotice({ ok: true, text: "Editor reloaded from the saved config." });
+                }}
+              >
+                Reload saved
+              </button>
+              {catalog && (
+                <ConfirmButton
+                  className="vela-btn vela-btn--outlined"
+                  message="Replace the editor's content with the base skeleton (one BLOCK blackhole outbound)? Nothing is saved until you press Save config."
+                  onConfirm={() =>
+                    fill(catalog.base, "Base skeleton loaded — add presets, then save.")
+                  }
+                >
+                  Base config
+                </ConfirmButton>
+              )}
+              <button
+                type="submit"
+                className="vela-btn vela-btn--filled"
+                disabled={busy || text.trim() === ""}
+              >
+                {busy ? "Saving…" : "Save config"}
+              </button>
+            </div>
+          </form>
+
+          <div className="nodec-pair">
+            <section className="vela-card">
+              <div className="vela-card__head">
+                <h2 className="vela-card__title">Authored config</h2>
+                <span className="vela-card__meta">saved document</span>
+              </div>
+              {authored === undefined ? (
+                <div className="vela-card__body">
+                  <span className="vela-body-small vela-muted">Loading…</span>
+                </div>
+              ) : authored === null ? (
+                <div className="vela-card__body">
+                  <span className="vela-body-small vela-muted">
+                    No config loaded yet.
+                  </span>
+                </div>
+              ) : (
+                <pre className="vela-code nodec-mini">
+                  {JSON.stringify(authored, null, 2)}
+                </pre>
+              )}
+            </section>
+            <section className="vela-card">
+              <div className="vela-card__head">
+                <h2 className="vela-card__title">Rendered config</h2>
+                {runtime && (
+                  <span className="vela-card__meta">
+                    {`hash ${shortHash(runtime.hash)} — what the node runs`}
                   </span>
                 )}
               </div>
-            )}
+              {runtime === undefined ? (
+                <div className="vela-card__body">
+                  <span className="vela-body-small vela-muted">Loading…</span>
+                </div>
+              ) : runtime === null ? (
+                <div className="vela-card__body">
+                  <span className="vela-body-small vela-muted">
+                    Not renderable yet — no config, or the last render failed.
+                  </span>
+                </div>
+              ) : (
+                <pre className="vela-code nodec-mini">
+                  {JSON.stringify(runtime.config, null, 2)}
+                </pre>
+              )}
+            </section>
           </div>
-          <div className="cf-card__foot">
-            <button
-              type="button"
-              className="cf-btn cf-btn--secondary"
-              onClick={() => {
-                const document = authored ?? null;
-                setText(document === null ? "" : JSON.stringify(document, null, 2));
-                setNotice({ ok: true, text: "Editor reloaded from the saved config." });
-              }}
-            >
-              Reload saved
-            </button>
-            {catalog && (
-              <ConfirmButton
-                className="cf-btn cf-btn--secondary"
-                message="Replace the editor's content with the base skeleton (one BLOCK blackhole outbound)? Nothing is saved until you press Save config."
-                onConfirm={() =>
-                  fill(catalog.base, "Base skeleton loaded — add presets, then save.")
-                }
-              >
-                Base config
-              </ConfirmButton>
-            )}
-            <button
-              type="submit"
-              className="cf-btn cf-btn--primary"
-              disabled={busy || text.trim() === ""}
-            >
-              {busy ? "Saving…" : "Save config"}
-            </button>
-          </div>
-        </form>
 
-        <div className="cf-docgrid">
-          <JsonPanel
-            title="Authored config"
-            subtitle="saved document"
-            value={authored}
-            empty="No config loaded yet."
-          />
-          <JsonPanel
-            title="Rendered config"
-            subtitle={
-              runtime
-                ? `hash ${shortHash(runtime.hash)} — what the node runs`
-                : undefined
-            }
-            value={runtime ? runtime.config : runtime}
-            empty="Not renderable yet — no config, or the last render failed."
-          />
+          {runtime && runtime.warnings.length > 0 && (
+            <div className="vela-banner vela-banner--warning">
+              <Icon name="alert-triangle" />
+              <span>
+                {runtime.warnings.map((warning) => (
+                  <span key={warning} className="vela-stack">
+                    {warning}
+                  </span>
+                ))}
+              </span>
+            </div>
+          )}
         </div>
 
-        {runtime && runtime.warnings.length > 0 && (
-          <div className="cf-alert cf-alert--warn">
-            <Icon name="alert-triangle" />
-            <span>
-              {runtime.warnings.map((warning) => (
-                <span key={warning} className="cf-stack">
-                  {warning}
-                </span>
-              ))}
-            </span>
-          </div>
-        )}
-      </div>
-
-      <aside className="cf-rail">
-        <section className="cf-card">
-          <div className="cf-card__head">
-            <h2 className="cf-card__title">Presets</h2>
-          </div>
-          {catalog === null ? (
-            <div className="cf-card__body">
-              <span className="cf-meta">Loading presets…</span>
+        <aside className="nodec-rail" aria-label="Node controls and state">
+          <section className="vela-card">
+            <div className="vela-card__head">
+              <h2 className="vela-card__title">Presets</h2>
             </div>
-          ) : (
-            catalog.presets.map((preset) => (
-              <div key={preset.id} className="cf-preset">
-                <div className="cf-preset__text">
-                  <span className="cf-preset__name">{preset.label}</span>
-                  <span className="cf-preset__desc">{preset.summary}</span>
+            <div className="vela-card__body vela-card__body--flush">
+              {catalog === null ? (
+                <div className="vela-card__body">
+                  <span className="vela-body-small vela-muted">
+                    Loading presets…
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  className="cf-btn cf-btn--secondary cf-btn--sm"
-                  onClick={() => openPreset(preset.id)}
-                >
-                  Apply
-                </button>
-              </div>
-            ))
-          )}
-          <p className="cf-card__note">
-            A preset merges a fragment into the editor&apos;s document; nothing is
-            saved until you press Save config.
-          </p>
-        </section>
+              ) : (
+                catalog.presets.map((preset) => (
+                  <div key={preset.id} className="vela-preset">
+                    <div className="vela-preset__text">
+                      <span className="vela-preset__name">{preset.label}</span>
+                      <span className="vela-preset__desc">{preset.summary}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="vela-btn vela-btn--text vela-btn--sm nodec-presetbutton"
+                      onClick={() => openPreset(preset.id)}
+                    >
+                      Apply
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+            <p className="vela-card__note">
+              A preset merges a fragment into the editor&apos;s document; nothing
+              is saved until you press Save config.
+            </p>
+          </section>
 
-        <Maintenance nodeId={nodeId} sync={sync} onChanged={() => void reload()} />
+          <Maintenance nodeId={nodeId} sync={sync} onChanged={() => void reload()} />
 
-        <section className="cf-card">
-          <div className="cf-card__head">
-            <h2 className="cf-card__title">Node state</h2>
-          </div>
-          <div className="cf-card__body">
-            <dl className="cf-kv">
-              <div>
-                <dt>Agent</dt>
-                <dd>{sync?.agent_version ?? "—"}</dd>
-              </div>
-              <div>
-                <dt>Applied</dt>
-                <dd>
-                  <HashChip hash={sync?.applied_hash ?? null} />
-                </dd>
-              </div>
-              <div>
-                <dt>Desired</dt>
-                <dd>
-                  <HashChip hash={sync?.desired_hash ?? null} />
-                </dd>
-              </div>
-              <div>
-                <dt>nginx</dt>
-                <dd>
-                  {sync?.nginx_ok === null || sync?.nginx_ok === undefined ? (
-                    <span className="cf-meta">—</span>
-                  ) : sync.nginx_ok === 1 ? (
-                    <Badge tone="ok">ok</Badge>
-                  ) : (
-                    <Badge tone="bad">failed</Badge>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Certificate</dt>
-                <dd>{node.cert_environment}</dd>
-              </div>
-              <div>
-                <dt>Last error</dt>
-                <dd>
-                  {sync?.last_error ? (
-                    <span className="cf-error">{sync.last_error}</span>
-                  ) : (
-                    <span className="cf-meta">—</span>
-                  )}
-                </dd>
-              </div>
-            </dl>
-          </div>
-        </section>
-      </aside>
+          <section className="vela-card">
+            <div className="vela-card__head">
+              <h2 className="vela-card__title">Node state</h2>
+            </div>
+            <div className="vela-card__body">
+              <dl className="vela-kv">
+                <div>
+                  <dt>Agent</dt>
+                  <dd>
+                    <span className="vela-mono">
+                      {sync?.agent_version ?? "—"}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Applied hash</dt>
+                  <dd>
+                    <HashChip hash={sync?.applied_hash ?? null} label="applied" />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Desired hash</dt>
+                  <dd>
+                    <HashChip hash={sync?.desired_hash ?? null} label="desired" />
+                  </dd>
+                </div>
+                <div>
+                  <dt>nginx</dt>
+                  <dd>
+                    {sync?.nginx_ok === null || sync?.nginx_ok === undefined ? (
+                      <span className="vela-muted">—</span>
+                    ) : sync.nginx_ok === 1 ? (
+                      <Badge tone="ok">ok</Badge>
+                    ) : (
+                      <Badge tone="bad">failed</Badge>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Certificate</dt>
+                  <dd>{node.cert_environment}</dd>
+                </div>
+                <div>
+                  <dt>Last error</dt>
+                  <dd>
+                    {sync?.last_error ? (
+                      <span className="vela-body-small text-[var(--vela-state-error)]">
+                        {sync.last_error}
+                      </span>
+                    ) : (
+                      <span className="vela-muted">—</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+        </aside>
+      </div>
 
       {activePreset && catalog && (
         <PresetDialog
@@ -367,7 +399,7 @@ export default function NodeConfigPage() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -406,57 +438,53 @@ function Maintenance({
 
   const actions = sync?.actions ?? [];
   return (
-    <section className="cf-card">
-      <div className="cf-card__head">
-        <h2 className="cf-card__title">Maintenance</h2>
+    <section className="vela-card">
+      <div className="vela-card__head">
+        <h2 className="vela-card__title">Maintenance</h2>
       </div>
-      <div className="cf-card__body cf-card__body--flush">
-        <div className="cf-maintrow">
-          <div className="cf-maintrow__text">
-            <span className="cf-preset__name">Geodata</span>
-            <span className="cf-preset__desc">
+      <div className="vela-card__body vela-card__body--flush">
+        <div className="vela-maintrow">
+          <div className="vela-maintrow__text">
+            <span className="vela-title-small">Geodata</span>
+            <span className="vela-mono nodec-maintvalue">
               {sync?.geodata_version ?? "—"}
             </span>
           </div>
           <ConfirmButton
-            className="cf-btn cf-btn--secondary cf-btn--sm"
+            className="vela-btn vela-btn--outlined vela-btn--sm"
             disabled={busy}
             message={`Ask ${nodeId} to download the latest GeoIP/GeoSite data? Xray restarts to load it, and the previous files are restored if it does not stay up.`}
             onConfirm={() => void run(() => updateNodeGeodata(nodeId))}
           >
-            Refresh Geodata
+            Refresh geodata
           </ConfirmButton>
         </div>
-        {error && (
-          <div className="cf-card__body">
-            <ErrorNote>{error}</ErrorNote>
+        {actions.map((action) => (
+          <div key={action.action} className="vela-maintrow">
+            <div className="vela-maintrow__text">
+              <span className="vela-mono">
+                {action.action}
+                {action.target && ` → ${action.target}`}
+              </span>
+              <span className="vela-body-small vela-muted">
+                {action.state === "pending"
+                  ? "next heartbeat"
+                  : relativeTime(action.finished_at)}
+              </span>
+              {action.state === "failed" && action.message && (
+                <span className="vela-body-small text-[var(--vela-state-error)]">
+                  {action.message}
+                </span>
+              )}
+            </div>
+            {action.state === "pending" && <Badge tone="warn">pending</Badge>}
+            {action.state === "ok" && <Badge tone="ok">ok</Badge>}
+            {action.state === "failed" && <Badge tone="bad">failed</Badge>}
           </div>
-        )}
-        {actions.length > 0 && (
-          <div className="cf-card__body">
-            <ul className="cf-actionlist">
-              {actions.map((action) => (
-                <li key={action.action}>
-                  <span className="cf-mono">{action.action}</span>
-                  {action.target && (
-                    <span className="cf-mono">→ {action.target}</span>
-                  )}
-                  {action.state === "pending" && (
-                    <Badge tone="idle">pending</Badge>
-                  )}
-                  {action.state === "ok" && <Badge tone="ok">ok</Badge>}
-                  {action.state === "failed" && <Badge tone="bad">failed</Badge>}
-                  <span className="cf-meta">
-                    {action.state === "pending"
-                      ? "next heartbeat"
-                      : relativeTime(action.finished_at)}
-                  </span>
-                  {action.state === "failed" && action.message && (
-                    <span className="cf-error">{action.message}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+        ))}
+        {error && (
+          <div className="vela-card__body">
+            <ErrorNote>{error}</ErrorNote>
           </div>
         )}
       </div>

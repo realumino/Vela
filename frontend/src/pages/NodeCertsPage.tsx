@@ -26,6 +26,7 @@ import ErrorNote from "../components/ErrorNote";
 import Icon from "../components/icons";
 import type { NodeCertDomainOut, NodeOut } from "../types";
 import { certTone, daysUntilIso, expiryText } from "../lib/cert";
+import { fmtTimestamp, relativeTime } from "../lib/format";
 import type { NodeOutletContext } from "./NodeLayout";
 
 type CertEnvironment = NodeOut["cert_environment"];
@@ -139,15 +140,15 @@ export default function NodeCertsPage() {
   const nginxTone = status?.nginx_ok === 1 ? "ok" : status?.nginx_ok === 0 ? "bad" : "idle";
 
   return (
-    <>
-      <div className="cf-toolbar">
-        <div className="cf-toolbar__left">
-          <div className="cf-seg" role="group" aria-label="Certificate environment">
+    <div className="nodec-grid">
+      <div className="nodec-main">
+        <div className="vela-toolbar">
+          <div className="vela-seg" role="group" aria-label="Certificate environment">
             {ENVIRONMENTS.map(({ value, label }) => (
               <button
                 key={value}
                 type="button"
-                className="cf-seg__item"
+                className="vela-seg__item"
                 disabled={busy || environment === null || environment === value}
                 aria-pressed={environment === value}
                 onClick={() => void selectEnvironment(value)}
@@ -156,135 +157,216 @@ export default function NodeCertsPage() {
               </button>
             ))}
           </div>
+          <div className="vela-inline justify-end">
+            <button
+              type="button"
+              className="vela-btn vela-btn--outlined"
+              onClick={() => void load()}
+            >
+              <Icon name="refresh-cw" />
+              Refresh
+            </button>
+            <button
+              type="button"
+              className="vela-btn vela-btn--filled"
+              disabled={busy || domains === null}
+              onClick={() => void save()}
+            >
+              {busy ? "Saving…" : "Save assignment"}
+            </button>
+          </div>
         </div>
-        <div className="cf-toolbar__right">
-          {status?.nginx_ok !== null && status?.nginx_ok !== undefined && (
-            <Badge tone={nginxTone}>
-              nginx {status.nginx_ok === 1 ? "ok" : "failed"}
-            </Badge>
-          )}
-          {status?.nginx_error && (
-            <span className="cf-meta max-w-64 truncate" title={status.nginx_error}>
-              {status.nginx_error}
+
+        {error && <ErrorNote>{error}</ErrorNote>}
+
+        {environment === "staging" && (
+          <div className="vela-banner vela-banner--warning" role="note">
+            <Icon name="alert-triangle" />
+            <span>
+              Staging certificates are for testing only and are not trusted by
+              clients — test clients must trust the Let&apos;s Encrypt staging root.
+              Staging certificates are never renewed and are swept 7 days after
+              issuance.
             </span>
-          )}
-          <button
-            type="button"
-            className="cf-btn cf-btn--secondary"
-            onClick={() => void load()}
-          >
-            <Icon name="refresh-cw" />
-            Refresh
-          </button>
-          <button
-            type="button"
-            className="cf-btn cf-btn--primary"
-            disabled={busy || domains === null}
-            onClick={() => void save()}
-          >
-            {busy ? "Saving…" : "Save assignment"}
-          </button>
-        </div>
-      </div>
+          </div>
+        )}
 
-      {error && <ErrorNote>{error}</ErrorNote>}
-      {environment === "staging" && (
-        <div className="cf-alert cf-alert--warn">
-          <Icon name="alert-triangle" />
-          <span>
-            Staging certificates are for testing only and are not trusted by
-            clients — test clients must trust the Let&apos;s Encrypt staging root.
-            Staging certificates are never renewed and are swept 7 days after
-            issuance.
-          </span>
-        </div>
-      )}
-      {notice && (
-        <div className="cf-alert cf-alert--ok">
-          <Icon name="check" />
-          <span>{notice}</span>
-        </div>
-      )}
+        {notice && (
+          <div className="vela-banner vela-banner--success" role="status">
+            <Icon name="check" />
+            <span>{notice}</span>
+          </div>
+        )}
 
-      {domains === null ? (
-        <EmptyState>Loading assignments…</EmptyState>
-      ) : domains.length === 0 ? (
-        <EmptyState>
-          No cert domains exist yet — create one on the Certificates page.
-        </EmptyState>
-      ) : (
-        <section className="cf-card">
-          <div className="cf-tablewrap">
-            <table className="cf-table">
-              <thead>
-                <tr>
-                  <th className="cf-cell--check">
-                    <label className="cf-check">
-                      <input
-                        type="checkbox"
-                        checked={
-                          domains.length > 0 && checked.size === domains.length
-                        }
-                        onChange={(event) =>
-                          setChecked(
-                            event.target.checked
-                              ? new Set(domains.map((domain) => domain.id))
-                              : new Set(),
-                          )
-                        }
-                        aria-label="Select all domains"
-                      />
-                    </label>
-                  </th>
-                  <th>Domain</th>
-                  <th>Current cert</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {domains.map((domain) => {
-                  const summary = domain.current_certificate;
-                  const days = summary ? daysUntilIso(summary.not_after) : null;
-                  return (
-                    <tr key={domain.id}>
-                      <td className="cf-cell--check">
-                        <label className="cf-check">
+        {domains === null ? (
+          <EmptyState>Loading assignments…</EmptyState>
+        ) : domains.length === 0 ? (
+          <EmptyState>
+            No cert domains exist yet — create one on the Certificates page.
+          </EmptyState>
+        ) : (
+          <section className="vela-card overflow-hidden">
+            <div className="vela-card__head">
+              <h2 className="vela-card__title">Domain assignment</h2>
+              <span className="vela-card__meta">
+                {domains.length} domain{domains.length === 1 ? "" : "s"} ·
+                serving {environment ?? "—"}
+              </span>
+            </div>
+            <div className="vela-card__body vela-card__body--flush">
+              <div className="vela-tablewrap">
+                <table
+                  className="vela-table min-w-[560px]"
+                  aria-label="Domains assigned to this node with their current certificate and status"
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col" className="vela-cell--check">
+                        <label className="vela-check">
                           <input
                             type="checkbox"
-                            checked={checked.has(domain.id)}
-                            onChange={() => toggle(domain.id)}
-                            aria-label={`Assign ${domain.name}`}
+                            checked={
+                              domains.length > 0 && checked.size === domains.length
+                            }
+                            onChange={(event) =>
+                              setChecked(
+                                event.target.checked
+                                  ? new Set(domains.map((domain) => domain.id))
+                                  : new Set(),
+                              )
+                            }
+                            aria-label="Select all domains"
                           />
                         </label>
-                      </td>
-                      <td>{domain.name}</td>
-                      <td>
-                        {summary ? (
-                          <span className="cf-inline">
-                            <Badge tone={certTone(days)}>{expiryText(days)}</Badge>
-                            <span className="cf-meta">{summary.environment}</span>
-                          </span>
-                        ) : (
-                          <span className="cf-meta">—</span>
-                        )}
-                      </td>
-                      <td>
-                        <Badge tone={domain.status === "active" ? "ok" : "idle"}>
-                          {domain.status}
-                        </Badge>
-                      </td>
+                      </th>
+                      <th scope="col" className="vela-table__first">
+                        Domain
+                      </th>
+                      <th scope="col">Current cert</th>
+                      <th scope="col">Status</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {domains.map((domain) => {
+                      const summary = domain.current_certificate;
+                      const days = summary ? daysUntilIso(summary.not_after) : null;
+                      return (
+                        <tr key={domain.id}>
+                          <td className="vela-cell--check">
+                            <label className="vela-check">
+                              <input
+                                type="checkbox"
+                                checked={checked.has(domain.id)}
+                                onChange={() => toggle(domain.id)}
+                                aria-label={`Assign ${domain.name}`}
+                              />
+                            </label>
+                          </td>
+                          <td className="vela-table__first">
+                            <span
+                              className="vela-title-small block max-w-full truncate"
+                              title={domain.name}
+                            >
+                              {domain.name}
+                            </span>
+                          </td>
+                          <td>
+                            {summary ? (
+                              <span className="flex flex-col items-start gap-0.5">
+                                <Badge tone={certTone(days)}>{expiryText(days)}</Badge>
+                                <span className="vela-body-small vela-muted">
+                                  {summary.environment}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="vela-muted">—</span>
+                            )}
+                          </td>
+                          <td>
+                            <Badge tone={domain.status === "active" ? "ok" : "idle"}>
+                              {domain.status}
+                            </Badge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="vela-card__note">
+                Unchecking a domain removes it from this node&apos;s manifest on the
+                next heartbeat; the certificate itself stays on the plane.
+              </p>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <aside className="nodec-rail" aria-label="Certificate delivery state">
+        <section className="vela-card">
+          <div className="vela-card__head">
+            <h2 className="vela-card__title">Delivery</h2>
+            <span className="vela-card__meta">what the node pulls</span>
           </div>
-          <p className="cf-card__note">
-            Unchecking a domain removes it from this node&apos;s manifest on the
-            next heartbeat; the certificate itself stays on the plane.
+          <div className="vela-card__body">
+            <dl className="vela-kv">
+              <div>
+                <dt>nginx</dt>
+                <dd>
+                  {status?.nginx_ok === null || status?.nginx_ok === undefined ? (
+                    <span className="vela-muted">—</span>
+                  ) : (
+                    <Badge tone={nginxTone}>
+                      {status.nginx_ok === 1 ? "ok" : "failed"}
+                    </Badge>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Environment</dt>
+                <dd>
+                  {environment ? (
+                    <Badge tone="idle">{environment}</Badge>
+                  ) : (
+                    <span className="vela-muted">—</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>Certificate sync</dt>
+                <dd
+                  className="vela-body-small"
+                  title={fmtTimestamp(status?.cert_synced_at ?? null)}
+                >
+                  {relativeTime(status?.cert_synced_at ?? null)}
+                </dd>
+              </div>
+              <div>
+                <dt>Assigned</dt>
+                <dd>
+                  {domains === null ? (
+                    <span className="vela-muted">—</span>
+                  ) : (
+                    <>
+                      <span className="vela-num">{checked.size}</span> of{" "}
+                      {domains.length}
+                    </>
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </div>
+          {status?.nginx_error && (
+            <p className="vela-card__note text-[var(--vela-state-error)]">
+              {status.nginx_error}
+            </p>
+          )}
+          <p className="vela-card__note">
+            The node pulls its assigned certificates and this environment&apos;s
+            manifest on its next heartbeat.
           </p>
         </section>
-      )}
-    </>
+      </aside>
+    </div>
   );
 }

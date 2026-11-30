@@ -4,7 +4,11 @@
  *
  * WHY a drawer and not a modal: these lists are long and read-only, and the
  * design keeps the page visible beside them.
+ *
+ * WHY a document-level Escape listener: the close button is pointer-only,
+ * and the drawer is modal enough to trap a keyboard user otherwise.
  */
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import Icon from "./icons";
@@ -22,26 +26,41 @@ export default function Drawer({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
     <>
-      <div className="cf-scrim" onClick={onClose} />
-      <aside className="cf-drawer" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="cf-drawer__head">
-          <div>
-            <h2 className="cf-modal__title">{title}</h2>
-            {description && <p className="cf-modal__desc">{description}</p>}
+      <div className="vela-scrim" onClick={onClose} />
+      <aside
+        className="vela-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="vela-drawer__head">
+          <div className="vela-stack">
+            <h2 className="vela-drawer__title">{title}</h2>
+            {description && <p className="vela-drawer__desc">{description}</p>}
           </div>
           <button
             type="button"
-            className="cf-iconbtn"
+            className="vela-iconbtn"
             aria-label="Close"
             onClick={onClose}
           >
             <Icon name="x" />
           </button>
         </div>
-        <div className="cf-drawer__body">{children}</div>
-        {footer && <div className="cf-drawer__foot">{footer}</div>}
+        <div className="vela-drawer__body">{children}</div>
+        {footer && <div className="vela-drawer__foot">{footer}</div>}
       </aside>
     </>
   );

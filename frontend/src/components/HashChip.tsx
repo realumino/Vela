@@ -15,8 +15,8 @@ export default function HashChip({
   label?: string;
 }) {
   return (
-    <span className="cf-hash" title={hash ?? undefined}>
-      {label && <span className="cf-hash__label">{label}</span>}
+    <span className="vela-hash" title={hash ?? undefined}>
+      {label && <span className="vela-hash__label">{label}</span>}
       {shortHash(hash)}
     </span>
   );

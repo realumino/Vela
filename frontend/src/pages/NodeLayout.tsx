@@ -26,6 +26,7 @@ import Badge from "../components/Badge";
 import ConfirmButton from "../components/ConfirmButton";
 import ErrorNote from "../components/ErrorNote";
 import Icon from "../components/icons";
+import { usePageHeader } from "../components/PageHeader";
 import TokenDialog from "../components/TokenDialog";
 import { inputClass } from "../components/styles";
 import { STATE_LABEL, STATE_TONE, fleetState } from "../lib/fleet";
@@ -52,6 +53,11 @@ export default function NodeLayout() {
   // One mint at a time: a double-fire would rotate twice and the admin
   // would copy a plaintext that is already dead.
   const [minting, setMinting] = useState(false);
+
+  usePageHeader({
+    title: node?.label ?? "Node",
+    sub: `Nodes / ${nodeId}`,
+  });
 
   const reload = useCallback(async () => {
     const [nodeResult, syncResult] = await Promise.all([
@@ -95,22 +101,14 @@ export default function NodeLayout() {
   };
 
   if (error) {
-    return (
-      <div className="cf-page">
-        <ErrorNote>{error}</ErrorNote>
-      </div>
-    );
+    return <ErrorNote>{error}</ErrorNote>;
   }
   if (!node) {
-    return (
-      <div className="cf-page">
-        <p className="cf-meta">Loading node…</p>
-      </div>
-    );
+    return <p className="vela-body-small vela-muted">Loading node…</p>;
   }
 
   return (
-    <div className="cf-page">
+    <>
       <NodeHeader
         node={node}
         sync={sync}
@@ -119,28 +117,30 @@ export default function NodeLayout() {
         onDelete={() => void remove()}
         onRefresh={() => void reload()}
       />
-      <nav className="cf-tabs" aria-label="Node sections">
+      <nav className="vela-tabs nodec-tabs" aria-label="Node sections">
         <Tab to="config">Configuration</Tab>
         <Tab to="keys">REALITY keys</Tab>
         <Tab to="certs">Certificates</Tab>
         <Tab to="users">Users</Tab>
         <Tab to="links">Links</Tab>
       </nav>
-      <div className="cf-tabpanel">
-        <Outlet
-          context={{
-            nodeId,
-            reload,
-            nodeAddress: node.address ?? "",
-            node,
-            sync,
-          } satisfies NodeOutletContext}
-        />
-      </div>
+      <Outlet
+        context={{
+          nodeId,
+          reload,
+          nodeAddress: node.address ?? "",
+          node,
+          sync,
+        } satisfies NodeOutletContext}
+      />
       {minted && (
-        <TokenDialog nodeId={nodeId} minted={minted} onClose={() => setMinted(null)} />
+        <TokenDialog
+          nodeId={nodeId}
+          minted={minted}
+          onClose={() => setMinted(null)}
+        />
       )}
-    </div>
+    </>
   );
 }
 
@@ -161,32 +161,38 @@ function NodeHeader({
   onRefresh: () => void;
 }) {
   return (
-    <div className="cf-nodehead">
-      <div className="cf-nodehead__row">
-        <div className="cf-nodehead__id">
-          <EditableName node={node} onSaved={onRefresh} />
-          <div className="cf-nodehead__meta">
-            <code className="cf-mono">{node.id}</code>
+    <>
+      <div className="vela-pagehead">
+        <div className="vela-pagehead__text">
+          <div className="nodec-titlerow">
+            <EditableName node={node} onSaved={onRefresh} />
+          </div>
+          <div className="nodec-metarow">
+            <code className="vela-mono">{node.id}</code>
             {sync && (
               <Badge tone={STATE_TONE[fleetState(sync)]}>
                 {STATE_LABEL[fleetState(sync)]}
               </Badge>
             )}
-            <span className="cf-meta">
+            <span className="nodec-meta">
               Last seen {relativeTime(sync?.last_seen ?? null)}
             </span>
-            <span className="cf-meta">
+            <span className="nodec-meta">
               Certificate environment: {node.cert_environment}
             </span>
           </div>
         </div>
-        <div className="cf-nodehead__actions">
-          <button type="button" className="cf-btn cf-btn--secondary" onClick={onRefresh}>
+        <div className="vela-pagehead__actions">
+          <button
+            type="button"
+            className="vela-btn vela-btn--outlined"
+            onClick={onRefresh}
+          >
             <Icon name="refresh-cw" />
             Refresh
           </button>
           <ConfirmButton
-            className="cf-btn cf-btn--secondary"
+            className="vela-btn vela-btn--outlined"
             disabled={busy}
             message={`Re-generate ${node.id}'s token? The current token stops working immediately; the node is rejected until node.toml is updated.`}
             onConfirm={onMint}
@@ -194,7 +200,7 @@ function NodeHeader({
             Re-generate token
           </ConfirmButton>
           <ConfirmButton
-            className="cf-btn cf-btn--danger"
+            className="vela-btn vela-btn--outlined vela-btn--danger"
             message={`Delete node ${node.id}? This removes its token, config, user access, endpoint registry, REALITY keys, and certificate assignment. The machine keeps running its last applied config until you decommission it.`}
             onConfirm={onDelete}
           >
@@ -204,11 +210,8 @@ function NodeHeader({
         </div>
       </div>
 
-      <dl className="cf-facts">
-        <Fact
-          label="Domain"
-          hint="Every generated link uses this domain."
-        >
+      <dl className="vela-facts nodec-facts">
+        <Fact label="Domain" hint="Every generated link uses this domain.">
           <EditableDomain node={node} onSaved={onRefresh} />
         </Fact>
         <Fact label="Health">
@@ -224,18 +227,18 @@ function NodeHeader({
       </dl>
 
       {sync && sync.warnings.length > 0 && (
-        <div className="cf-alert cf-alert--warn">
+        <div className="vela-banner vela-banner--warning">
           <Icon name="alert-triangle" />
           <span>
             {sync.warnings.map((warning) => (
-              <span key={warning} className="cf-stack">
+              <span key={warning} className="vela-stack">
                 {warning}
               </span>
             ))}
           </span>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -246,17 +249,15 @@ function NodeHeader({
  */
 function HealthBadge({ health }: { health: string | null }) {
   if (!health) {
-    return <span className="cf-meta">—</span>;
+    return <span className="vela-muted">—</span>;
   }
-  return (
-    <Badge tone={health === "ok" ? "ok" : "warn"}>{health}</Badge>
-  );
+  return <Badge tone={health === "ok" ? "ok" : "warn"}>{health}</Badge>;
 }
 
 /** The nginx fact as a state badge. */
 function NginxBadge({ sync }: { sync: NodeSyncOut | null }) {
   if (!sync || sync.nginx_ok === null) {
-    return <span className="cf-meta">—</span>;
+    return <span className="vela-muted">—</span>;
   }
   return sync.nginx_ok === 1 ? (
     <Badge tone="ok">ok</Badge>
@@ -271,7 +272,11 @@ function NginxHint({ sync }: { sync: NodeSyncOut | null }) {
     return <>—</>;
   }
   if (sync.nginx_ok === 0) {
-    return <span className="cf-error">{sync.nginx_error ?? "nginx rejected the config"}</span>;
+    return (
+      <span className="text-[var(--vela-state-error)]">
+        {sync.nginx_error ?? "nginx rejected the config"}
+      </span>
+    );
   }
   return <>Synced {relativeTime(sync.cert_synced_at)}.</>;
 }
@@ -325,22 +330,23 @@ function EditableDomain({
 
   if (!editing) {
     return (
-      <>
-        <span className={node.address ? "" : "cf-meta"}>
+      <span className="nodec-domain">
+        <span className="vela-mono nodec-trunc">
           {node.address || "—"}
         </span>
-        <button type="button" className="cf-rowlink" onClick={open}>
+        <button type="button" className="vela-rowlink" onClick={open}>
           Edit
         </button>
-      </>
+      </span>
     );
   }
   return (
-    <span className="cf-stack">
-      <span className="cf-inline">
+    <span className="vela-stack">
+      <span className="vela-inline">
         <input
           className={inputClass}
           style={{ width: 200 }}
+          placeholder=" "
           value={value}
           autoFocus
           aria-label="Node domain"
@@ -355,7 +361,7 @@ function EditableDomain({
         />
         <button
           type="button"
-          className="cf-btn cf-btn--primary cf-btn--sm"
+          className="vela-btn vela-btn--filled vela-btn--sm"
           disabled={saving}
           onClick={() => void save()}
         >
@@ -363,7 +369,7 @@ function EditableDomain({
         </button>
         <button
           type="button"
-          className="cf-btn cf-btn--secondary cf-btn--sm"
+          className="vela-btn vela-btn--text vela-btn--sm"
           onClick={close}
         >
           Cancel
@@ -406,11 +412,11 @@ function EditableName({ node, onSaved }: { node: NodeOut; onSaved: () => void })
 
   if (!editing) {
     return (
-      <h1 className="cf-pagehead__title">
-        {node.label}
+      <>
+        <h1 className="vela-pagehead__title">{node.label}</h1>
         <button
           type="button"
-          className="cf-iconbtn"
+          className="vela-iconbtn vela-iconbtn--sm"
           aria-label="Rename node"
           onClick={() => {
             setValue(node.label);
@@ -420,15 +426,16 @@ function EditableName({ node, onSaved }: { node: NodeOut; onSaved: () => void })
         >
           <Icon name="pencil" />
         </button>
-      </h1>
+      </>
     );
   }
   return (
-    <span className="cf-stack">
-      <span className="cf-inline">
+    <span className="vela-stack">
+      <span className="vela-inline">
         <input
           className={inputClass}
           style={{ width: 220 }}
+          placeholder=" "
           value={value}
           autoFocus
           aria-label="Node label"
@@ -443,7 +450,7 @@ function EditableName({ node, onSaved }: { node: NodeOut; onSaved: () => void })
         />
         <button
           type="button"
-          className="cf-btn cf-btn--primary cf-btn--sm"
+          className="vela-btn vela-btn--filled vela-btn--sm"
           disabled={saving}
           onClick={() => void save()}
         >
@@ -451,7 +458,7 @@ function EditableName({ node, onSaved }: { node: NodeOut; onSaved: () => void })
         </button>
         <button
           type="button"
-          className="cf-btn cf-btn--secondary cf-btn--sm"
+          className="vela-btn vela-btn--text vela-btn--sm"
           onClick={() => setEditing(false)}
         >
           Cancel
@@ -473,10 +480,10 @@ function Fact({
   children: ReactNode;
 }) {
   return (
-    <div className="cf-fact">
+    <div className="vela-fact">
       <dt>{label}</dt>
       <dd>{children}</dd>
-      {hint && <dd className="cf-fact__hint">{hint}</dd>}
+      {hint && <dd className="vela-fact__hint">{hint}</dd>}
     </div>
   );
 }
@@ -484,7 +491,7 @@ function Fact({
 /** One tab link; the router marks it aria-current when active. */
 function Tab({ to, children }: { to: string; children: string }) {
   return (
-    <NavLink to={to} className="cf-tab">
+    <NavLink to={to} className="vela-tab">
       {children}
     </NavLink>
   );

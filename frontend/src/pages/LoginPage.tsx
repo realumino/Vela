@@ -12,12 +12,13 @@ import type { FormEvent } from "react";
 import { checkAdminKey } from "../api";
 import { setAdminKey } from "../lib/auth";
 import ErrorNote from "../components/ErrorNote";
-import { BrandMark } from "../components/icons";
+import Icon, { BrandMark } from "../components/icons";
 
 export default function LoginPage({ onLogin }: { onLogin: () => void }) {
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -38,54 +39,140 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
   }
 
   return (
-    <div className="cf-auth">
-      <div className="cf-auth__brand">
-        <span className="cf-brand__mark">
-          <BrandMark />
-        </span>
-        <span className="cf-brand__name">Vela</span>
-        <span className="cf-brand__tag">Admin</span>
-      </div>
+    <main className="signin-page">
+      <section className="signin-brand" aria-labelledby="signin-brand-name">
+        <div className="signin-brand__top">
+          <div className="signin-brand__lockup">
+            <span className="signin-mark" aria-hidden="true">
+              <BrandMark />
+            </span>
+            <span className="vela-title-large" id="signin-brand-name">
+              Vela
+            </span>
+          </div>
+          <span className="vela-badge vela-badge--outline signin-brand__badge">
+            Admin
+          </span>
+        </div>
 
-      <div className="cf-auth__card">
-        <h1 className="cf-auth__title">Sign in</h1>
-        <p className="cf-auth__desc">
-          Use the admin key configured on your Worker to open the control plane.
-        </p>
-
-        <form className="cf-auth__form" onSubmit={submit}>
-          <label className="cf-field">
-            <span className="cf-label">Admin key</span>
-            <input
-              type="password"
-              autoFocus
-              className="cf-input"
-              value={key}
-              onChange={(event) => setKey(event.target.value)}
-              placeholder="Paste an admin key"
-              aria-label="Admin key"
-              autoComplete="off"
-            />
-          </label>
-          {error && <ErrorNote>{error}</ErrorNote>}
-          <button
-            type="submit"
-            disabled={busy || key.trim() === ""}
-            className="cf-btn cf-btn--primary cf-btn--block"
+        <div className="signin-brand__body">
+          <div
+            className="signin-map"
+            role="img"
+            aria-label="Admin console modules around the control plane: nodes, certificates, users and admin keys."
           >
-            {busy ? "Checking…" : "Sign in"}
-          </button>
-        </form>
+            <span className="signin-map__ring" aria-hidden="true" />
+            <span className="signin-map__sat signin-map__sat--top">
+              <span className="signin-map__tile" aria-hidden="true">
+                <Icon name="server" />
+              </span>
+              <span className="signin-map__label">Nodes</span>
+            </span>
+            <span className="signin-map__sat signin-map__sat--left">
+              <span className="signin-map__tile" aria-hidden="true">
+                <Icon name="shield-check" />
+              </span>
+              <span className="signin-map__label">Certificates</span>
+            </span>
+            <span className="signin-map__center" aria-hidden="true">
+              <BrandMark />
+              <span>Control plane</span>
+            </span>
+            <span className="signin-map__sat signin-map__sat--right">
+              <span className="signin-map__tile" aria-hidden="true">
+                <Icon name="users" />
+              </span>
+              <span className="signin-map__label">Users</span>
+            </span>
+            <span className="signin-map__sat signin-map__sat--bottom">
+              <span className="signin-map__tile" aria-hidden="true">
+                <Icon name="key-round" />
+              </span>
+              <span className="signin-map__label">Admin keys</span>
+            </span>
+          </div>
+        </div>
 
-        <p className="cf-auth__note">
-          The key is verified against <code className="cf-mono">/api/admin/status</code>{" "}
-          before it is stored in this browser.
-        </p>
-      </div>
+        <div className="signin-brand__foot">
+          <span className="vela-body-small">Admin API · v1</span>
+        </div>
+      </section>
 
-      <footer className="cf-auth__foot">
-        Vela · self-hosted Xray management plane
-      </footer>
-    </div>
+      <section className="signin-auth">
+        <div className="signin-auth__inner">
+          <article className="signin-card">
+            <div className="signin-card__head">
+              <span className="signin-card__mark" aria-hidden="true">
+                <BrandMark />
+              </span>
+              <span className="vela-label-medium signin-card__name">
+                Vela Admin
+              </span>
+            </div>
+
+            <h1 className="vela-headline-small signin-heading" id="signin-heading">
+              Sign in
+            </h1>
+
+            <form
+              className="signin-form"
+              onSubmit={submit}
+              aria-labelledby="signin-heading"
+            >
+              <div className="signin-field">
+                <label className="vela-field">
+                  <input
+                    className="vela-field__input"
+                    id="admin-key"
+                    name="admin-key"
+                    type={reveal ? "text" : "password"}
+                    value={key}
+                    onChange={(event) => setKey(event.target.value)}
+                    placeholder=" "
+                    autoFocus
+                    autoComplete="off"
+                    spellCheck="false"
+                    aria-label="Admin key"
+                  />
+                  <span className="vela-field__label">Admin key</span>
+                </label>
+                <span className="vela-field__trailing">
+                  <button
+                    type="button"
+                    className="vela-iconbtn vela-iconbtn--sm"
+                    aria-label={reveal ? "Hide admin key" : "Show admin key"}
+                    onClick={() => setReveal((current) => !current)}
+                  >
+                    <Icon name={reveal ? "eye" : "eye-off"} />
+                  </button>
+                </span>
+              </div>
+
+              {error && <ErrorNote>{error}</ErrorNote>}
+
+              <button
+                type="submit"
+                disabled={busy || key.trim() === ""}
+                className="vela-btn vela-btn--filled signin-submit"
+              >
+                <span>{busy ? "Checking…" : "Sign in"}</span>
+                <Icon name="arrow-right" />
+              </button>
+            </form>
+
+            <hr className="vela-divider signin-divider" />
+            <p className="vela-body-small signin-hint">
+              The key is verified against{" "}
+              <code className="vela-mono">/api/admin/status</code> before it is
+              stored in this browser.
+            </p>
+          </article>
+
+          <footer className="vela-body-small vela-muted signin-auth__footer">
+            Admin API · v1
+          </footer>
+        </div>
+      </section>
+    </main>
   );
 }

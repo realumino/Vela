@@ -59,132 +59,168 @@ export default function UsersPage() {
     await load();
   };
 
+  const activeCount = users?.filter((user) => user.status === "active").length ?? 0;
+  const disabledCount =
+    users?.filter((user) => user.status === "disabled").length ?? 0;
+
   return (
-    <div className="cf-page">
-      <header className="cf-pagehead">
-        <div className="cf-pagehead__text">
-          <h1 className="cf-pagehead__title">Users</h1>
-          <p className="cf-pagehead__desc">
-            Accounts, their expiry, and the nodes they may reach.
-          </p>
+    <>
+      <div className="vela-pagehead">
+        <div className="vela-pagehead__text">
+          <h1 className="vela-pagehead__title">Users</h1>
         </div>
-        <div className="cf-pagehead__actions">
+        <div className="vela-pagehead__actions">
           <button
             type="button"
-            className="cf-btn cf-btn--secondary"
+            className="vela-btn vela-btn--outlined"
             onClick={() => void load()}
           >
             <Icon name="refresh-cw" />
             Refresh
           </button>
-          <Link className="cf-btn cf-btn--primary" to="/users/new">
+          <Link className="vela-btn vela-btn--filled" to="/users/new">
             <Icon name="plus" />
             Add user
           </Link>
         </div>
-      </header>
+      </div>
 
       {error && <ErrorNote>{error}</ErrorNote>}
       {notice && <ErrorNote>{notice}</ErrorNote>}
 
-      <div className="cf-toolbar">
-        <div className="cf-toolbar__left">
-          <span className="cf-toolbar__meta">
-            {users === null ? "Loading…" : `${users.length} users`}
+      <div className="page-body">
+        <div className="vela-toolbar">
+          <span className="vela-toolbar__meta">
+            {users === null ? (
+              "Loading…"
+            ) : (
+              <>
+                <span className="vela-num">{users.length}</span> users ·{" "}
+                <span className="vela-num">{activeCount}</span> active ·{" "}
+                <span className="vela-num">{disabledCount}</span> disabled
+              </>
+            )}
           </span>
         </div>
-      </div>
 
-      {users === null ? (
-        <EmptyState>Loading users…</EmptyState>
-      ) : users.length === 0 ? (
-        <EmptyState>No users yet — add the first one.</EmptyState>
-      ) : (
-        <section className="cf-card">
-          <div className="cf-tablewrap">
-            <table className="cf-table">
-              <thead>
-                <tr>
-                  <th className="cf-table__first">User</th>
-                  <th>Status</th>
-                  <th>Expiry</th>
-                  <th>Nodes</th>
-                  <th>Note</th>
-                  <th className="cf-cell--actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((user) => (
-                  <tr key={user.username}>
-                    <td className="cf-table__first">
-                      <span className="cf-stack">
-                        <Link
-                          className="cf-link cf-link--strong"
-                          to={`/users/${encodeURIComponent(user.username)}`}
-                        >
-                          {user.username}
-                        </Link>
-                        <span className="cf-meta">
-                          created{" "}
-                          {new Date(user.created_at * 1000).toLocaleDateString()}
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      <Badge tone={user.status === "active" ? "ok" : "idle"}>
-                        {user.status}
-                      </Badge>
-                    </td>
-                    <td>{fmtExpire(user.expire)}</td>
-                    <td>
-                      <span className="cf-inline">
-                        {membershipChips(user, nodes)}
-                      </span>
-                    </td>
-                    <td className="max-w-48 truncate" title={user.note ?? ""}>
-                      {user.note || <span className="cf-meta">—</span>}
-                    </td>
-                    <td className="cf-cell--actions">
-                      <span className="cf-inline">
-                        <Link
-                          className="cf-rowlink"
-                          to={`/users/${encodeURIComponent(user.username)}`}
-                        >
-                          Edit
-                        </Link>
-                        <button
-                          type="button"
-                          className="cf-rowlink"
-                          onClick={() => setShareFor(user.username)}
-                        >
-                          Share
-                        </button>
-                        <ConfirmButton
-                          className="cf-iconbtn"
-                          ariaLabel={`Delete ${user.username}`}
-                          message={`Delete user "${user.username}"? Their access rows are removed too.`}
-                          onConfirm={() => void remove(user.username)}
-                        >
-                          <Icon name="trash-2" />
-                        </ConfirmButton>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {users === null ? (
+          <EmptyState>Loading users…</EmptyState>
+        ) : users.length === 0 ? (
+          <EmptyState>No users yet — add the first one.</EmptyState>
+        ) : (
+          <div className="vela-card overflow-hidden">
+            <div className="vela-card__body vela-card__body--flush">
+              <div className="vela-tablewrap">
+                <table
+                  className="vela-table vela-table--fixed"
+                  style={{ minWidth: "1120px", tableLayout: "fixed" }}
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col" className="vela-table__first" style={{ width: "16%" }}>
+                        User
+                      </th>
+                      <th scope="col" style={{ width: "8%" }}>
+                        Status
+                      </th>
+                      <th scope="col" style={{ width: "10%" }}>
+                        Expiry
+                      </th>
+                      <th scope="col" style={{ width: "34%" }}>
+                        Nodes
+                      </th>
+                      <th scope="col" style={{ width: "14%" }}>
+                        Note
+                      </th>
+                      <th
+                        scope="col"
+                        className="vela-cell--actions"
+                        style={{ width: "18%" }}
+                      >
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((user) => (
+                      <tr key={user.username}>
+                        <td className="vela-table__first">
+                          <div className="vela-stack">
+                            <Link
+                              className="vela-title-small block max-w-full truncate hover:text-[var(--vela-primary)]"
+                              to={`/users/${encodeURIComponent(user.username)}`}
+                            >
+                              {user.username}
+                            </Link>
+                            <span className="vela-body-small vela-muted block max-w-full truncate">
+                              created{" "}
+                              {new Date(user.created_at * 1000).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <Badge tone={user.status === "active" ? "ok" : "idle"}>
+                            {user.status}
+                          </Badge>
+                        </td>
+                        <td>
+                          <span className="vela-num whitespace-nowrap">
+                            {fmtExpire(user.expire)}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="vela-inline">
+                            {membershipChips(user, nodes)}
+                          </span>
+                        </td>
+                        <td title={user.note ?? ""}>
+                          <span className="line-clamp-2 max-w-[14rem] break-words">
+                            {user.note || <span className="vela-muted">—</span>}
+                          </span>
+                        </td>
+                        <td className="vela-cell--actions">
+                          <span className="vela-inline justify-end">
+                            <Link
+                              className="vela-btn vela-btn--text vela-btn--sm"
+                              to={`/users/${encodeURIComponent(user.username)}`}
+                            >
+                              Edit
+                            </Link>
+                            <button
+                              type="button"
+                              className="vela-btn vela-btn--text vela-btn--sm"
+                              onClick={() => setShareFor(user.username)}
+                            >
+                              Share
+                            </button>
+                            <ConfirmButton
+                              className="vela-iconbtn vela-iconbtn--sm"
+                              ariaLabel={`Delete ${user.username}`}
+                              message={`Delete user "${user.username}"? Their access rows are removed too.`}
+                              onConfirm={() => void remove(user.username)}
+                            >
+                              <Icon name="trash-2" />
+                            </ConfirmButton>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="vela-card__note">
+                Deleting a user removes their access rows; their subscription
+                URL stops resolving immediately.
+              </p>
+            </div>
           </div>
-          <p className="cf-card__note">
-            Deleting a user removes their access rows; their subscription URL
-            stops resolving immediately.
-          </p>
-        </section>
-      )}
+        )}
+      </div>
 
       {shareFor && (
         <ShareLinksDialog username={shareFor} onClose={() => setShareFor(null)} />
       )}
-    </div>
+    </>
   );
 }
 
@@ -193,11 +229,14 @@ function membershipChips(user: UserOut, nodes: NodeOut[]): ReactNode {
   const chips = Object.entries(user.access).map(([nodeId, access]) => {
     const label = nodes.find((node) => node.id === nodeId)?.label ?? nodeId;
     return (
-      <span key={nodeId} className="cf-nodechip">
+      <span
+        key={nodeId}
+        className="vela-chip vela-chip--selected vela-label-medium shrink-0"
+      >
         {label} · {access.allowed_inbounds.length} in /{" "}
         {access.allowed_outbounds.length} out
       </span>
     );
   });
-  return chips.length > 0 ? chips : <span className="cf-meta">none</span>;
+  return chips.length > 0 ? chips : <span className="vela-muted">none</span>;
 }

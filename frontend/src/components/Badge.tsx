@@ -8,27 +8,24 @@
 import type { ReactNode } from "react";
 
 const TONES = {
-  ok: "cf-badge--ok",
-  warn: "cf-badge--warn",
-  bad: "cf-badge--bad",
-  idle: "cf-badge--idle",
+  ok: "vela-badge--success",
+  warn: "vela-badge--warning",
+  bad: "vela-badge--error",
+  idle: "",
 } as const;
 
 export type BadgeTone = keyof typeof TONES;
 
 export default function Badge({
   tone,
-  dot = true,
   children,
 }: {
   tone: BadgeTone;
-  /** State badges carry a dot; classification badges (direct, proxy) do not. */
-  dot?: boolean;
   children: ReactNode;
 }) {
+  const variant = TONES[tone];
   return (
-    <span className={`cf-badge ${TONES[tone]}`}>
-      {dot && <span className="cf-dot" />}
+    <span className={variant ? `vela-badge ${variant}` : "vela-badge"}>
       {children}
     </span>
   );

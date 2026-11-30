@@ -8,7 +8,7 @@ import Icon from "./icons";
 
 export default function ErrorNote({ children }: { children: string }) {
   return (
-    <div className="cf-alert cf-alert--bad" role="alert">
+    <div className="vela-banner vela-banner--error" role="alert">
       <Icon name="alert-triangle" />
       <span>{children}</span>
     </div>

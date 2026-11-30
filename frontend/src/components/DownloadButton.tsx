@@ -15,7 +15,7 @@ import Icon from "./icons";
 export default function DownloadButton({
   certificateId,
   file,
-  className = "cf-rowlink",
+  className = "vela-rowlink",
   children,
 }: {
   certificateId: string;
@@ -39,7 +39,7 @@ export default function DownloadButton({
   };
 
   return (
-    <span className="cf-stack">
+    <span className="vela-stack">
       <button
         type="button"
         className={className}

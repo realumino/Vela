@@ -1,9 +1,10 @@
 /**
  * A labelled form field with an optional inline hint.
  *
- * WHY one wrapper: every form in the app labels inputs the same way, and
- * the hint line is where server-side validation rules are restated for the
- * admin (e.g. the node id pattern).
+ * WHY the floating label: this is the design's outlined M3 field — the
+ * control is 56px tall and the label sits on the border once the control
+ * is focused or filled. Callers therefore put `placeholder=" "` on the
+ * control so the empty state is detectable in CSS.
  */
 import type { ReactNode } from "react";
 
@@ -17,10 +18,10 @@ export default function Field({
   children: ReactNode;
 }) {
   return (
-    <label className="cf-field">
-      <span className="cf-label">{label}</span>
+    <label className="vela-field">
       {children}
-      {hint && <span className="cf-hint">{hint}</span>}
+      <span className="vela-field__label">{label}</span>
+      {hint && <span className="vela-field__support">{hint}</span>}
     </label>
   );
 }

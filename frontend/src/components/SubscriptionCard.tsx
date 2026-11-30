@@ -69,67 +69,66 @@ export default function SubscriptionCard({ username }: { username: string }) {
   const url = subscriptionUrl(window.location.origin, user?.sub_token ?? null);
 
   return (
-    <section className="cf-card">
-      <div className="cf-card__head">
-        <h2 className="cf-card__title">Subscription</h2>
+    <section className="vela-card vela-card--tonal">
+      <div className="vela-card__head">
+        <h2 className="vela-card__title">Subscription</h2>
         {user?.sub_token_created_at && (
-          <span className="cf-card__meta">
+          <span className="vela-card__meta">
             token minted {fmtTimestamp(user.sub_token_created_at)}
           </span>
         )}
       </div>
-      <div className="cf-card__body">
-        <div className="cf-section">
-          {error && <ErrorNote>{error}</ErrorNote>}
-          {url ? (
-            <>
-              <span className="cf-uri">{url}</span>
-              <p className="cf-hint">
-                One URL for every node this user may use. A disabled or expired
-                user receives an empty list.
-              </p>
-              <div className="cf-inline">
-                <CopyButton text={url} label="Copy URL" />
-                <button
-                  type="button"
-                  className={secondaryButton}
-                  onClick={() => setShowQr((current) => !current)}
-                >
-                  <Icon name="qr-code" />
-                  {showQr ? "Hide QR" : "Show QR"}
-                </button>
-                <ConfirmButton
-                  className={secondaryButton}
-                  message="Rotate the subscription token? The current URL stops working immediately, and every client must re-import the new one."
-                  onConfirm={() => void mint()}
-                >
-                  Rotate
-                </ConfirmButton>
+      <div className="vela-card__body sharesheet__block">
+        {error && <ErrorNote>{error}</ErrorNote>}
+        {url ? (
+          <>
+            <p className="vela-uri">{url}</p>
+            <p className="vela-body-small vela-muted">
+              One URL for every node this user may use. A disabled or expired
+              user receives an empty list.
+            </p>
+            <div className="vela-inline">
+              <CopyButton text={url} label="Copy URL" />
+              <button
+                type="button"
+                className="vela-btn vela-btn--text vela-btn--sm"
+                onClick={() => setShowQr((current) => !current)}
+              >
+                <Icon name="qr-code" />
+                {showQr ? "Hide QR" : "Show QR"}
+              </button>
+              <ConfirmButton
+                className="vela-btn vela-btn--text vela-btn--sm"
+                message="Rotate the subscription token? The current URL stops working immediately, and every client must re-import the new one."
+                onConfirm={() => void mint()}
+              >
+                <Icon name="rotate-ccw" />
+                Rotate
+              </ConfirmButton>
+            </div>
+            {showQr && (
+              <div className="flex justify-center pt-2">
+                <QRCodeSVG value={url} size={176} marginSize={2} />
               </div>
-              {showQr && (
-                <div className="flex justify-center pt-2">
-                  <QRCodeSVG value={url} size={176} marginSize={2} />
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="cf-meta">
-                No subscription URL yet — generate one for this user.
-              </p>
-              <div className="cf-inline">
-                <button
-                  type="button"
-                  className={secondaryButton}
-                  disabled={busy}
-                  onClick={() => void mint()}
-                >
-                  {busy ? "Generating…" : "Generate"}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="vela-body-small vela-muted">
+              No subscription URL yet — generate one for this user.
+            </p>
+            <div className="vela-inline">
+              <button
+                type="button"
+                className={secondaryButton}
+                disabled={busy}
+                onClick={() => void mint()}
+              >
+                {busy ? "Generating…" : "Generate"}
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
