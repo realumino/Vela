@@ -928,8 +928,8 @@ be assigned to the node before nginx can serve it.
    current pointer, never production. Use it to verify DNS and CAA without
    consuming the production limit.
 3. After it succeeds, **Issue** and type the exact domain in the confirmation.
-   Let's Encrypt production allows 5 certificates per week per domain; do not
-   retry in a loop.
+   Let's Encrypt issues at most 5 identical certificates per week per name set
+   (50 per registered domain); do not retry in a loop.
 4. Node page **Certificates** tab: check `node1.example.com`, choose
    **Production** (default), and **Save assignment**.
 5. Wait for the pull: the panel shows `cert_synced_at` and `nginx_ok=1`. The

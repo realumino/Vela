@@ -116,7 +116,8 @@ npm --prefix frontend run build
   tests is mocked (outbound interception, see `vitest.config.ts`).
 - Staging/production issuance touches real Let's Encrypt state and real
   DNS: only on explicit operator request, never in a retry loop (LE rate
-  limit: 5 production certificates per week per domain).
+  limit: 5 identical production certificates per week per name set, 50 per
+  registered domain).
 - Deploys go through `npm run deploy` only — never bare `wrangler deploy`
   (the prebuild swaps `frontend/dist` for stubs).
 - Scripts stay cross-platform (Node stdlib, no shell assumptions) except the

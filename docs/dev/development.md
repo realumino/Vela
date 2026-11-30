@@ -95,7 +95,8 @@ exercised by the same DDL production runs.
 
 Real staging/production issuance touches Let's Encrypt state and real DNS.
 Only do it on explicit operator request, and never in a retry loop:
-production allows 5 certificates per week per domain.
+production allows 5 identical certificates per week per name set (50 per
+registered domain).
 
 ## Where code goes
 
