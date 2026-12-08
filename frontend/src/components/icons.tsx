@@ -37,13 +37,16 @@ const PATHS = {
   ),
   name: <path d="M2.5 4V2.6h11V4M6.7 13.4h2.6M8 2.9v10.5" fill="none" strokeWidth="1.6" strokeLinecap="round" />,
   key: (
-    <path
-      d="m7.6 8.5 5-5m-1.6 1.6 1.7 1.7m-3.4-3.4 1.7 1.7"
-      fill="none"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+    <>
+      <circle cx="5.4" cy="10.6" r="2.9" fill="none" strokeWidth="1.6" />
+      <path
+        d="m7.6 8.5 5-5m-1.6 1.6 1.7 1.7m-3.4-3.4 1.7 1.7"
+        fill="none"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
   ),
   "chev-r": <path d="m6 3.5 4.5 4.5L6 12.5" fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />,
   "chev-d": <path d="m4 6.5 4 4 4-4" fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />,
