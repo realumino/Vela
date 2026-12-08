@@ -1,6 +1,6 @@
 /**
- * The application shell: sign-in gate, navigation rail, top app bar, and
- * the complete route table.
+ * The application shell: sign-in gate, sidebar, and the complete route
+ * table.
  *
  * WHY every route lives in this one file: the URL is the admin's state.
  * Each page is a refreshable address (e.g. /admin/nodes/tokyo01/config),
@@ -11,34 +11,38 @@
  * route table mounted behind one conditional means a deep link that is
  * refreshed after sign-in re-enters through the same table — no route is
  * ever "the page behind login".
+ *
+ * WHY there is no top app bar: the design puts each page's title into the
+ * page itself (page-head, crumbs), and the sidebar carries the brand and
+ * identity rows.
  */
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router";
+import { Navigate, NavLink, Route, Routes } from "react-router";
 
+import { getStatus } from "./api";
 import { clearAdminKey, getAdminKey, onAuthChange } from "./lib/auth";
 import Icon, { BrandMark } from "./components/icons";
-import {
-  PageHeaderContext,
-  type PageHeaderValue,
-} from "./components/PageHeader";
+import ThemeToggle from "./components/ThemeToggle";
+import ToastRoot from "./components/ToastRoot";
 import AdminKeysPage from "./pages/AdminKeysPage";
 import CertificatesPage from "./pages/CertificatesPage";
 import FleetPage from "./pages/FleetPage";
 import LoginPage from "./pages/LoginPage";
+import NamesPage from "./pages/NamesPage";
 import NodeCertsPage from "./pages/NodeCertsPage";
 import NodeConfigPage from "./pages/NodeConfigPage";
 import NodeKeysPage from "./pages/NodeKeysPage";
 import NodeLayout from "./pages/NodeLayout";
 import NodeLinksPage from "./pages/NodeLinksPage";
-import NamesPage from "./pages/NamesPage";
-import NodeUsersPage from "./pages/NodeUsersPage";
+import NodeOverviewPage from "./pages/NodeOverviewPage";
+import NodeSettingsPage from "./pages/NodeSettingsPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import OverviewPage from "./pages/OverviewPage";
 import UserEditPage from "./pages/UserEditPage";
 import UsersPage from "./pages/UsersPage";
 
 export default function App() {
   const [key, setKey] = useState(getAdminKey());
-  const [header, setHeader] = useState<PageHeaderValue | null>(null);
 
   useEffect(
     () =>
@@ -49,202 +53,127 @@ export default function App() {
   );
 
   if (!key) {
-    return <LoginPage onLogin={() => setKey(getAdminKey())} />;
+    return (
+      <div className="app fullbleed">
+        <div className="view">
+          <LoginPage onLogin={() => setKey(getAdminKey())} />
+        </div>
+      </div>
+    );
   }
 
   return (
-    <PageHeaderContext.Provider value={setHeader}>
-      <div className="vela-app">
-        <Rail />
-        <div className="vela-main">
-          <Topbar header={header} />
-          <div className="vela-scroll">
-            <div className="vela-content">
-              <Routes>
-                <Route path="/" element={<Navigate to="/nodes" replace />} />
-                <Route path="/certs" element={<CertificatesPage />} />
-                <Route path="/names" element={<NamesPage />} />
-                <Route path="/nodes" element={<FleetPage />} />
-                <Route path="/nodes/:nodeId" element={<NodeLayout />}>
-                  <Route index element={<Navigate to="config" replace />} />
-                  <Route path="config" element={<NodeConfigPage />} />
-                  <Route path="keys" element={<NodeKeysPage />} />
-                  <Route path="certs" element={<NodeCertsPage />} />
-                  <Route path="users" element={<NodeUsersPage />} />
-                  <Route path="links" element={<NodeLinksPage />} />
-                </Route>
-                <Route path="/users" element={<UsersPage />} />
-                <Route path="/users/admin-keys" element={<AdminKeysPage />} />
-                <Route path="/users/new" element={<UserEditPage />} />
-                <Route path="/users/:username" element={<UserEditPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Routes>
-              <footer className="vela-footer">
-                <span>Vela</span>
-                <span>Admin API · v1</span>
-              </footer>
-            </div>
-          </div>
-        </div>
+    <>
+      <div className="app">
+        <Sidebar />
+        <main className="main">
+          <Routes>
+            <Route path="/" element={<Navigate to="/overview" replace />} />
+            <Route path="/overview" element={<OverviewPage />} />
+            <Route path="/nodes" element={<FleetPage />} />
+            <Route path="/nodes/:nodeId" element={<NodeLayout />}>
+              <Route index element={<NodeOverviewPage />} />
+              <Route path="config" element={<NodeConfigPage />} />
+              <Route path="certs" element={<NodeCertsPage />} />
+              <Route path="links" element={<NodeLinksPage />} />
+              <Route path="reality" element={<NodeKeysPage />} />
+              <Route path="settings" element={<NodeSettingsPage />} />
+              {/* Old addresses keep resolving after the IA rename. */}
+              <Route path="keys" element={<Navigate to="reality" replace />} />
+              <Route path="users" element={<Navigate to="/users" replace />} />
+            </Route>
+            <Route path="/certificates" element={<CertificatesPage />} />
+            <Route path="/certificates/dns" element={<CertificatesPage />} />
+            <Route path="/certs" element={<Navigate to="/certificates" replace />} />
+            <Route path="/naming" element={<NamesPage />} />
+            <Route path="/names" element={<Navigate to="/naming" replace />} />
+            <Route path="/keys" element={<AdminKeysPage />} />
+            <Route path="/users/admin-keys" element={<Navigate to="/keys" replace />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/users/new" element={<UserEditPage />} />
+            <Route path="/users/:username" element={<UserEditPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </main>
       </div>
-    </PageHeaderContext.Provider>
+      <ToastRoot />
+    </>
   );
 }
 
-/** The navigation rail: brand, primary destinations, and sign-out. */
-function Rail() {
-  const { pathname } = useLocation();
+/**
+ * The sidebar: brand row with the theme switch, primary destinations with
+ * live counts, and the signed-in identity with sign-out.
+ */
+function Sidebar() {
+  const [counts, setCounts] = useState<{ nodes: number; users: number } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    getStatus().then((result) => {
+      if (alive && result.data) {
+        setCounts({ nodes: result.data.node_count, users: result.data.user_count });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   return (
-    <aside className="vela-rail" aria-label="Primary">
-      <Link className="vela-rail__brand" to="/nodes" aria-label="Vela home">
-        <span className="vela-rail__mark" aria-hidden="true">
-          <BrandMark />
-        </span>
-        <span className="vela-rail__wordmark">Vela</span>
-      </Link>
-
-      <nav className="vela-rail__nav" aria-label="Destinations">
-        <RailLink
-          to="/nodes"
-          icon="server"
-          active={pathname.startsWith("/nodes")}
-          label="Nodes"
-        />
-        <RailLink
-          to="/certs"
-          icon="shield-check"
-          active={pathname.startsWith("/certs")}
-          label="Certificates"
-        />
-        <RailLink
-          to="/names"
-          icon="pencil"
-          active={pathname.startsWith("/names")}
-          label="Names"
-        />
-        <RailLink
-          to="/users"
-          icon="users"
-          active={
-            pathname.startsWith("/users") &&
-            !pathname.startsWith("/users/admin-keys")
-          }
-          label="Users"
-        />
-        <RailLink
-          to="/users/admin-keys"
-          icon="key-round"
-          active={pathname.startsWith("/users/admin-keys")}
-          label="Admin keys"
-        />
+    <aside className="sidebar">
+      <div className="brand">
+        <BrandMark />
+        <span className="name">Vela</span>
+        <ThemeToggle />
+      </div>
+      <nav className="nav" aria-label="Primary">
+        <NavItem to="/overview" icon="overview" label="Overview" end />
+        <NavItem to="/nodes" icon="node" label="Nodes" end count={counts?.nodes} />
+        <NavItem to="/users" icon="user" label="Users" end count={counts?.users} />
+        <span className="group eyebrow">System</span>
+        <NavItem to="/certificates" icon="cert" label="Certificates" />
+        <NavItem to="/naming" icon="name" label="Naming" />
+        <NavItem to="/keys" icon="key" label="Admin keys" />
       </nav>
-
-      <div className="vela-rail__foot">
-        <button
-          type="button"
-          className="vela-avatar"
-          title="Sign out"
-          aria-label="Sign out"
-          onClick={clearAdminKey}
-        >
-          A
-        </button>
+      <div className="sidebar-foot">
+        <div className="whoami">
+          <span className="avatar" aria-hidden="true">
+            A
+          </span>
+          <span className="grow">
+            <span className="id" style={{ display: "block" }}>
+              Admin
+            </span>
+            <span className="sub">admin key</span>
+          </span>
+          <button type="button" className="btn-icon" aria-label="Sign out" title="Sign out" onClick={clearAdminKey}>
+            <Icon name="signout" />
+          </button>
+        </div>
       </div>
     </aside>
   );
 }
 
-/** One destination in the rail, marked active from the current path. */
-function RailLink({
+function NavItem({
   to,
   icon,
-  active,
   label,
+  count,
+  end = false,
 }: {
   to: string;
-  icon: "server" | "shield-check" | "users" | "pencil" | "key-round";
-  active: boolean;
+  icon: "overview" | "node" | "user" | "cert" | "name" | "key";
   label: string;
+  count?: number;
+  end?: boolean;
 }) {
   return (
-    <Link
-      className="vela-rail__item"
-      to={to}
-      data-active={active ? "true" : undefined}
-      aria-current={active ? "page" : undefined}
-    >
-      <span className="vela-rail__icon">
-        <Icon name={icon} />
-      </span>
-      <span className="vela-rail__label">{label}</span>
-    </Link>
+    <NavLink to={to} end={end} className={({ isActive }) => (isActive ? "active" : undefined)}>
+      <Icon name={icon} />
+      {label}
+      {count !== undefined && <span className="count">{count}</span>}
+    </NavLink>
   );
-}
-
-/**
- * The top app bar: the current destination's title and subtitle, plus the
- * environment badge and the signed-in identity.
- */
-function Topbar({ header }: { header: PageHeaderValue | null }) {
-  const { pathname } = useLocation();
-  const current = header ?? headerFromPath(pathname);
-  const parts = pathname.split("/").filter(Boolean);
-  const backTo =
-    parts[0] === "nodes" && parts[1]
-      ? "/nodes"
-      : parts[0] === "users" && parts[1] && parts[1] !== "admin-keys"
-        ? "/users"
-        : null;
-
-  return (
-    <header className="vela-topbar">
-      {backTo && (
-        <Link className="vela-iconbtn" to={backTo} aria-label="Back">
-          <Icon name="arrow-left" />
-        </Link>
-      )}
-      <div className="vela-topbar__text">
-        <span className="vela-topbar__title">{current.title}</span>
-        <span className="vela-topbar__sub">{current.sub}</span>
-      </div>
-      <div className="vela-topbar__actions">
-        <span className="vela-badge vela-badge--outline">Self-hosted</span>
-        <span
-          className="vela-avatar"
-          title="Signed in with an admin key"
-          aria-label="Signed in with an admin key"
-        >
-          A
-        </span>
-      </div>
-    </header>
-  );
-}
-
-const SECTIONS: Record<string, PageHeaderValue> = {
-  nodes: { title: "Nodes", sub: "Fleet" },
-  certs: { title: "Certificates", sub: "ACME" },
-  names: { title: "Names", sub: "Naming" },
-  users: { title: "Users", sub: "Access" },
-};
-
-/** The title/subtitle a path implies when its page sets none. */
-function headerFromPath(pathname: string): PageHeaderValue {
-  const parts = pathname.split("/").filter(Boolean);
-  const section = parts[0] ?? "nodes";
-  const detail = parts[1];
-
-  if (section === "users" && detail === "admin-keys") {
-    return { title: "Admin keys", sub: "Access" };
-  }
-  if (section === "users" && detail === "new") {
-    return { title: "New user", sub: "Users / new" };
-  }
-  if (section === "users" && detail) {
-    return { title: detail, sub: `Users / ${detail}` };
-  }
-  if (section === "nodes" && detail) {
-    return { title: "Node", sub: `Nodes / ${detail}` };
-  }
-  return SECTIONS[section] ?? { title: "Not found", sub: "Vela" };
 }

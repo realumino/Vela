@@ -8,9 +8,9 @@ import Icon from "./icons";
 
 export default function ErrorNote({ children }: { children: string }) {
   return (
-    <div className="vela-banner vela-banner--error" role="alert">
-      <Icon name="alert-triangle" />
-      <span>{children}</span>
+    <div className="note note-danger" role="alert">
+      <Icon name="alert" />
+      <div className="body">{children}</div>
     </div>
   );
 }

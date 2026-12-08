@@ -6,10 +6,10 @@
  * twenty. The classes themselves live in index.css.
  */
 
-export const inputClass = "vela-field__input";
+export const inputClass = "input";
 
-export const selectClass = "vela-field__input vela-field__select";
+export const selectClass = "select";
 
-export const primaryButton = "vela-btn vela-btn--filled";
+export const primaryButton = "btn btn-primary";
 
-export const secondaryButton = "vela-btn vela-btn--outlined";
+export const secondaryButton = "btn btn-secondary";

@@ -1,36 +1,38 @@
 /**
- * The node detail shell: header facts plus one tab per node-scoped view.
+ * The node detail shell: crumb, header with state pills and the three
+ * node-level actions, and one tab per node-scoped view.
  *
- * WHY a layout route: the header facts are fetched once and shared by the
- * config, keys, users, and links tabs, so switching tabs never refetches
- * the node, and every tab is a real refreshable child URL
- * (/admin/nodes/tokyo01/config — the M5 done-when's example).
+ * WHY a layout route: the node and its sync snapshot are fetched once and
+ * shared by every tab, so switching tabs never refetches the node, and
+ * every tab is a real refreshable child URL (/admin/nodes/tokyo01/config).
  *
  * WHY the child context exposes reload and the sync snapshot: a mutation
  * on any tab (save a config, rotate a key, rename an inbound) changes the
- * header's drift view, and the config tab's rail restates node state; the
- * tab asks the shell to refetch instead of duplicating that logic.
+ * header's drift view; the tab asks the shell to refetch instead of
+ * duplicating that logic.
+ *
+ * WHY "Refresh geodata" is conditional: it is the one action a node can
+ * be asked to perform, and it only makes sense when the config actually
+ * references geoip:/geosite: rules — the authored config is the source.
  */
 import { useCallback, useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import type { ReactNode } from "react";
-import { NavLink, Outlet, useNavigate, useParams } from "react-router";
 
 import {
   deleteNode,
   getNode,
+  getNodeConfig,
   getNodeSync,
   mintNodeToken,
-  updateNode,
+  updateNodeGeodata,
 } from "../api";
-import Badge from "../components/Badge";
-import ConfirmButton from "../components/ConfirmButton";
+import ConfirmDialog from "../components/ConfirmDialog";
 import ErrorNote from "../components/ErrorNote";
 import Icon from "../components/icons";
-import { usePageHeader } from "../components/PageHeader";
 import TokenDialog from "../components/TokenDialog";
-import { inputClass } from "../components/styles";
-import { STATE_LABEL, STATE_TONE, fleetState } from "../lib/fleet";
-import { relativeTime } from "../lib/format";
+import { toast } from "../lib/toast";
+import { usePageTitle } from "../lib/usePageTitle";
 import type { NodeOut, NodeSyncOut, NodeTokenOut } from "../types";
 
 /** What every node tab gets from the layout: identity, a refetch, and
@@ -48,21 +50,21 @@ export default function NodeLayout() {
   const navigate = useNavigate();
   const [node, setNode] = useState<NodeOut | null>(null);
   const [sync, setSync] = useState<NodeSyncOut | null>(null);
+  const [geoUsed, setGeoUsed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [minted, setMinted] = useState<NodeTokenOut | null>(null);
+  const [deleting, setDeleting] = useState(false);
   // One mint at a time: a double-fire would rotate twice and the admin
   // would copy a plaintext that is already dead.
   const [minting, setMinting] = useState(false);
 
-  usePageHeader({
-    title: node?.label ?? "Node",
-    sub: `Nodes / ${nodeId}`,
-  });
+  usePageTitle(node?.label ?? "Node");
 
   const reload = useCallback(async () => {
-    const [nodeResult, syncResult] = await Promise.all([
+    const [nodeResult, syncResult, configResult] = await Promise.all([
       getNode(nodeId),
       getNodeSync(nodeId),
+      getNodeConfig(nodeId),
     ]);
     if (nodeResult.error) {
       setError(nodeResult.error);
@@ -71,20 +73,13 @@ export default function NodeLayout() {
     setError(null);
     setNode(nodeResult.data);
     setSync(syncResult.data);
+    const text = configResult.data ? JSON.stringify(configResult.data) : "";
+    setGeoUsed(text.includes("geoip:") || text.includes("geosite:"));
   }, [nodeId]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  const remove = async () => {
-    const result = await deleteNode(nodeId);
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    navigate("/nodes");
-  };
 
   const mint = async () => {
     setMinting(true);
@@ -100,30 +95,122 @@ export default function NodeLayout() {
     }
   };
 
-  if (error) {
-    return <ErrorNote>{error}</ErrorNote>;
+  const refreshGeodata = async () => {
+    const result = await updateNodeGeodata(nodeId);
+    if (result.error) {
+      toast("bad", "Geodata refresh not requested", result.error);
+      return;
+    }
+    toast("ok", "Geodata refresh requested", `${nodeId} applies it on its next pull`);
+  };
+
+  const remove = async () => {
+    const result = await deleteNode(nodeId);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    toast("ok", "Node deleted", `${nodeId} keeps running on its host until you destroy it`);
+    navigate("/nodes");
+  };
+
+  if (error && !node) {
+    return (
+      <div className="view">
+        <ErrorNote>{error}</ErrorNote>
+      </div>
+    );
   }
   if (!node) {
-    return <p className="vela-body-small vela-muted">Loading node…</p>;
+    return (
+      <div className="view">
+        <div className="skel skel-line" style={{ width: "30%" }} />
+        <div className="skel skel-line mt-12" style={{ width: "50%" }} />
+      </div>
+    );
   }
 
+  const state = sync?.desired_hash === null ? "no-config" : sync?.in_sync ? "in-sync" : sync?.last_error ? "error" : sync?.applied_hash === null ? "pending" : "drifted";
+
   return (
-    <>
-      <NodeHeader
-        node={node}
-        sync={sync}
-        busy={minting}
-        onMint={() => void mint()}
-        onDelete={() => void remove()}
-        onRefresh={() => void reload()}
-      />
-      <nav className="vela-tabs nodec-tabs" aria-label="Node sections">
-        <Tab to="config">Configuration</Tab>
-        <Tab to="keys">REALITY keys</Tab>
-        <Tab to="certs">Certificates</Tab>
-        <Tab to="users">Users</Tab>
-        <Tab to="links">Links</Tab>
-      </nav>
+    <div className="view">
+      <div className="crumb">
+        <Link to="/nodes">Nodes</Link>
+        <Icon name="chev-r" />
+        <span className="here">{node.label}</span>
+      </div>
+      <div className="page-head">
+        <div className="grow">
+          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+            <h1 className="page-title">{node.label}</h1>
+            {state === "in-sync" && (
+              <span className="pill pill-ok">
+                <span className="dot" />
+                In sync
+              </span>
+            )}
+            {state === "drifted" && (
+              <span className="pill pill-warn">
+                <span className="dot" />
+                Drifted
+              </span>
+            )}
+            {state === "pending" && (
+              <span className="pill pill-plain">
+                <span className="dot" />
+                Pending
+              </span>
+            )}
+            {node.cert_environment === "staging" && <span className="pill pill-info">staging certs</span>}
+          </div>
+          <div className="node-idline">
+            <span>{node.id}</span>
+            <span className="sep">·</span>
+            {node.address ? (
+              <>
+                <span>{node.address}</span>
+                <span className="sep">·</span>
+              </>
+            ) : (
+              <>
+                <span>domain unset</span>
+                <span className="sep">·</span>
+              </>
+            )}
+            <span>created {new Date(node.created_at * 1000).toISOString().slice(0, 10)}</span>
+          </div>
+        </div>
+        <div className="actions">
+          {geoUsed && (
+            <button className="btn btn-secondary" type="button" onClick={() => void refreshGeodata()}>
+              <Icon name="refresh" />
+              Refresh geodata
+            </button>
+          )}
+          <button className="btn btn-secondary" type="button" disabled={minting} onClick={() => void mint()}>
+            <Icon name="key" />
+            {minting ? "Generating…" : "Regenerate token"}
+          </button>
+          <button className="btn btn-danger" type="button" onClick={() => setDeleting(true)}>
+            <Icon name="trash" />
+            Delete node
+          </button>
+        </div>
+      </div>
+      <div className="tabs" style={{ marginBottom: 22 }} role="tablist" aria-label="Node sections">
+        <NavLink to="overview" end>
+          Overview
+        </NavLink>
+        <NavLink to="config">Configuration</NavLink>
+        <NavLink to="certs">Certificates</NavLink>
+        <TabGate to="links" enabled={node.has_config}>
+          Links
+        </TabGate>
+        <TabGate to="reality" enabled={node.has_config}>
+          REALITY
+        </TabGate>
+        <NavLink to="settings">Settings</NavLink>
+      </div>
       <Outlet
         context={{
           nodeId,
@@ -133,366 +220,43 @@ export default function NodeLayout() {
           sync,
         } satisfies NodeOutletContext}
       />
-      {minted && (
-        <TokenDialog
-          nodeId={nodeId}
-          minted={minted}
-          onClose={() => setMinted(null)}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {minted && <TokenDialog nodeId={nodeId} minted={minted} onClose={() => setMinted(null)} />}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${node.id}?`}
+          body="Removes the token, config, access, registry, REALITY keys and certificate assignment. The machine keeps running its last applied config; destroy it separately."
+          typed={node.id}
+          confirmLabel="Delete node"
+          danger
+          onClose={() => setDeleting(false)}
+          onConfirm={() => void remove()}
         />
       )}
-    </>
-  );
-}
-
-/** The header: identity, actions, the fact strip, and node warnings. */
-function NodeHeader({
-  node,
-  sync,
-  busy,
-  onMint,
-  onDelete,
-  onRefresh,
-}: {
-  node: NodeOut;
-  sync: NodeSyncOut | null;
-  busy: boolean;
-  onMint: () => void;
-  onDelete: () => void;
-  onRefresh: () => void;
-}) {
-  return (
-    <>
-      <div className="vela-pagehead">
-        <div className="vela-pagehead__text">
-          <div className="nodec-titlerow">
-            <EditableName node={node} onSaved={onRefresh} />
-          </div>
-          <div className="nodec-metarow">
-            <code className="vela-mono">{node.id}</code>
-            {sync && (
-              <Badge tone={STATE_TONE[fleetState(sync)]}>
-                {STATE_LABEL[fleetState(sync)]}
-              </Badge>
-            )}
-            <span className="nodec-meta">
-              Last seen {relativeTime(sync?.last_seen ?? null)}
-            </span>
-            <span className="nodec-meta">
-              Certificate environment: {node.cert_environment}
-            </span>
-          </div>
-        </div>
-        <div className="vela-pagehead__actions">
-          <button
-            type="button"
-            className="vela-btn vela-btn--outlined"
-            onClick={onRefresh}
-          >
-            <Icon name="refresh-cw" />
-            Refresh
-          </button>
-          <ConfirmButton
-            className="vela-btn vela-btn--outlined"
-            disabled={busy}
-            message={`Re-generate ${node.id}'s token? The current token stops working immediately; the node is rejected until node.toml is updated.`}
-            onConfirm={onMint}
-          >
-            Re-generate token
-          </ConfirmButton>
-          <ConfirmButton
-            className="vela-btn vela-btn--outlined vela-btn--danger"
-            message={`Delete node ${node.id}? This removes its token, config, user access, endpoint registry, REALITY keys, and certificate assignment. The machine keeps running its last applied config until you decommission it.`}
-            onConfirm={onDelete}
-          >
-            <Icon name="trash-2" />
-            Delete
-          </ConfirmButton>
-        </div>
-      </div>
-
-      <dl className="vela-facts nodec-facts">
-        <Fact label="Domain" hint="Every generated link uses this domain.">
-          <EditableDomain node={node} onSaved={onRefresh} />
-        </Fact>
-        <Fact label="Health">
-          <HealthBadge health={sync?.health ?? null} />
-        </Fact>
-        <Fact label="Xray">{sync?.xray_version ?? "—"}</Fact>
-        <Fact label="Geodata" hint="Refresh of XTLS/Xray-rules-dat.">
-          {sync?.geodata_version ?? "—"}
-        </Fact>
-        <Fact label="nginx" hint={<NginxHint sync={sync} />}>
-          <NginxBadge sync={sync} />
-        </Fact>
-      </dl>
-
-      {sync && sync.warnings.length > 0 && (
-        <div className="vela-banner vela-banner--warning">
-          <Icon name="alert-triangle" />
-          <span>
-            {sync.warnings.map((warning) => (
-              <span key={warning} className="vela-stack">
-                {warning}
-              </span>
-            ))}
-          </span>
-        </div>
-      )}
-    </>
-  );
-}
-
-/**
- * The health fact as a state badge. The server stores "ok" on a
- * succeeded stage and "error:<stage>" otherwise (node_state_service.ts) —
- * never "healthy"; unknown values stay plain.
- */
-function HealthBadge({ health }: { health: string | null }) {
-  if (!health) {
-    return <span className="vela-muted">—</span>;
-  }
-  return <Badge tone={health === "ok" ? "ok" : "warn"}>{health}</Badge>;
-}
-
-/** The nginx fact as a state badge. */
-function NginxBadge({ sync }: { sync: NodeSyncOut | null }) {
-  if (!sync || sync.nginx_ok === null) {
-    return <span className="vela-muted">—</span>;
-  }
-  return sync.nginx_ok === 1 ? (
-    <Badge tone="ok">ok</Badge>
-  ) : (
-    <Badge tone="bad">failed</Badge>
-  );
-}
-
-/** The nginx hint: when the node last pulled certificates, or the error. */
-function NginxHint({ sync }: { sync: NodeSyncOut | null }) {
-  if (!sync) {
-    return <>—</>;
-  }
-  if (sync.nginx_ok === 0) {
-    return (
-      <span className="text-[var(--vela-state-error)]">
-        {sync.nginx_error ?? "nginx rejected the config"}
-      </span>
-    );
-  }
-  return <>Synced {relativeTime(sync.cert_synced_at)}.</>;
-}
-
-/**
- * The admin-set domain fact: a plain value with an Edit affordance.
- *
- * WHY inline and not a form elsewhere: the domain is one optional string
- * the admin sets once (or clears), and it lives visually next to the
- * reported IP so the two concepts stay distinct at a glance. A blank save
- * clears the domain on purpose — without it there is no way back to
- * "no domain yet" after a typo.
- */
-function EditableDomain({
-  node,
-  onSaved,
-}: {
-  node: NodeOut;
-  onSaved: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(node.address);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const open = () => {
-    setValue(node.address);
-    setError(null);
-    setEditing(true);
-  };
-  const close = () => {
-    setEditing(false);
-    setError(null);
-  };
-
-  const save = async () => {
-    if (saving) {
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    const result = await updateNode(node.id, { address: value.trim() });
-    setSaving(false);
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    setEditing(false);
-    onSaved();
-  };
-
-  if (!editing) {
-    return (
-      <span className="nodec-domain">
-        <span className="vela-mono nodec-trunc">
-          {node.address || "—"}
-        </span>
-        <button type="button" className="vela-rowlink" onClick={open}>
-          Edit
-        </button>
-      </span>
-    );
-  }
-  return (
-    <span className="vela-stack">
-      <span className="vela-inline">
-        <input
-          className={inputClass}
-          style={{ width: 200 }}
-          placeholder=" "
-          value={value}
-          autoFocus
-          aria-label="Node domain"
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              void save();
-            } else if (event.key === "Escape") {
-              close();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="vela-btn vela-btn--filled vela-btn--sm"
-          disabled={saving}
-          onClick={() => void save()}
-        >
-          Save
-        </button>
-        <button
-          type="button"
-          className="vela-btn vela-btn--text vela-btn--sm"
-          onClick={close}
-        >
-          Cancel
-        </button>
-      </span>
-      {error && <ErrorNote>{error}</ErrorNote>}
-    </span>
-  );
-}
-
-/**
- * The node's display name: an h1 with an inline rename.
- *
- * WHY here and not on a settings page: the name is the fleet's only label
- * for this node, and renaming is a one-field edit the admin expects to make
- * where the name is shown. The id stays put — it is the identity every
- * qualified tag and the node's own token row carry.
- */
-function EditableName({ node, onSaved }: { node: NodeOut; onSaved: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(node.label);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    if (saving) {
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    const result = await updateNode(node.id, { label: value.trim() });
-    setSaving(false);
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    setEditing(false);
-    onSaved();
-  };
-
-  if (!editing) {
-    return (
-      <>
-        <h1 className="vela-pagehead__title">{node.label}</h1>
-        <button
-          type="button"
-          className="vela-iconbtn vela-iconbtn--sm"
-          aria-label="Rename node"
-          onClick={() => {
-            setValue(node.label);
-            setError(null);
-            setEditing(true);
-          }}
-        >
-          <Icon name="pencil" />
-        </button>
-      </>
-    );
-  }
-  return (
-    <span className="vela-stack">
-      <span className="vela-inline">
-        <input
-          className={inputClass}
-          style={{ width: 220 }}
-          placeholder=" "
-          value={value}
-          autoFocus
-          aria-label="Node label"
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              void save();
-            } else if (event.key === "Escape") {
-              setEditing(false);
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="vela-btn vela-btn--filled vela-btn--sm"
-          disabled={saving}
-          onClick={() => void save()}
-        >
-          Save
-        </button>
-        <button
-          type="button"
-          className="vela-btn vela-btn--text vela-btn--sm"
-          onClick={() => setEditing(false)}
-        >
-          Cancel
-        </button>
-      </span>
-      {error && <ErrorNote>{error}</ErrorNote>}
-    </span>
-  );
-}
-
-/** One label/value pair in the header strip. */
-function Fact({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="vela-fact">
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-      {hint && <dd className="vela-fact__hint">{hint}</dd>}
     </div>
   );
 }
 
-/** One tab link; the router marks it aria-current when active. */
-function Tab({ to, children }: { to: string; children: string }) {
+/**
+ * Links and REALITY exist only once a config has been applied — without
+ * one there is no inbound registry to name or key. The click explains the
+ * order instead of pretending the tab is there.
+ */
+function TabGate({ to, enabled, children }: { to: string; enabled: boolean; children: ReactNode }) {
+  if (enabled) {
+    return <NavLink to={to}>{children}</NavLink>;
+  }
   return (
-    <NavLink to={to} className="vela-tab">
+    <Link
+      to={to}
+      aria-disabled="true"
+      title="Available once this node has a config"
+      onClick={(event) => {
+        event.preventDefault();
+        toast("info", "Not available yet", "Save a config first");
+      }}
+    >
       {children}
-    </NavLink>
+    </Link>
   );
 }

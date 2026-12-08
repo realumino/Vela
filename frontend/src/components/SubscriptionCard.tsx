@@ -1,5 +1,5 @@
 /**
- * The user's subscription URL: display, copy, QR, and rotation.
+ * The user's subscription URL: display, copy, and rotation.
  *
  * WHY it fetches its own user: the card is mounted in two places (the share
  * drawer and the user edit page), and owning its fetch plus its token state
@@ -8,14 +8,11 @@
  * rest) — this card is the only place the SPA shows it.
  */
 import { useEffect, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
 
 import { getUser, rotateSubToken } from "../api";
 import ConfirmButton from "./ConfirmButton";
-import CopyButton from "./CopyButton";
 import ErrorNote from "./ErrorNote";
 import Icon from "./icons";
-import { secondaryButton } from "./styles";
 import { fmtTimestamp } from "../lib/format";
 import { subscriptionUrl } from "../lib/subscription";
 import type { UserOut } from "../types";
@@ -24,7 +21,6 @@ export default function SubscriptionCard({ username }: { username: string }) {
   const [user, setUser] = useState<UserOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [showQr, setShowQr] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,67 +65,58 @@ export default function SubscriptionCard({ username }: { username: string }) {
   const url = subscriptionUrl(window.location.origin, user?.sub_token ?? null);
 
   return (
-    <section className="vela-card vela-card--tonal">
-      <div className="vela-card__head">
-        <h2 className="vela-card__title">Subscription</h2>
-        {user?.sub_token_created_at && (
-          <span className="vela-card__meta">
-            token minted {fmtTimestamp(user.sub_token_created_at)}
-          </span>
+    <div className="card">
+      <div className="card-head">
+        <span className="title">Subscription</span>
+        {user?.sub_token && (
+          <div className="end">
+            <ConfirmButton
+              className="btn btn-danger btn-sm"
+              title="Rotate subscription URL?"
+              message="The old URL stops working immediately. Clients using it must import the new URL."
+              confirmLabel="Rotate now"
+              onConfirm={() => void mint()}
+            >
+              Rotate
+            </ConfirmButton>
+          </div>
         )}
       </div>
-      <div className="vela-card__body sharesheet__block">
-        {error && <ErrorNote>{error}</ErrorNote>}
-        {url ? (
-          <>
-            <p className="vela-uri">{url}</p>
-            <p className="vela-body-small vela-muted">
-              One URL for every node this user may use. A disabled or expired
-              user receives an empty list.
-            </p>
-            <div className="vela-inline">
-              <CopyButton text={url} label="Copy URL" />
-              <button
-                type="button"
-                className="vela-btn vela-btn--text vela-btn--sm"
-                onClick={() => setShowQr((current) => !current)}
-              >
-                <Icon name="qr-code" />
-                {showQr ? "Hide QR" : "Show QR"}
-              </button>
-              <ConfirmButton
-                className="vela-btn vela-btn--text vela-btn--sm"
-                message="Rotate the subscription token? The current URL stops working immediately, and every client must re-import the new one."
-                onConfirm={() => void mint()}
-              >
-                <Icon name="rotate-ccw" />
-                Rotate
-              </ConfirmButton>
+      {error && (
+        <div style={{ padding: "0 18px 14px" }}>
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+      )}
+      {url ? (
+        <div className="card-body" style={{ paddingTop: 12 }}>
+          <div className="codeblock">
+            <pre>{url}</pre>
+          </div>
+          <div className="row mt-8" style={{ gap: 6 }}>
+            <span className="small-2 muted num">
+              token rotated {user?.sub_token_created_at ? fmtTimestamp(user.sub_token_created_at) : "—"}
+            </span>
+          </div>
+          <div className="note note-warn mt-12">
+            <div className="body" style={{ fontSize: 12.5 }}>
+              Anyone with this URL can fetch the user's subscription. Rotate it if it leaks.
             </div>
-            {showQr && (
-              <div className="flex justify-center pt-2">
-                <QRCodeSVG value={url} size={176} marginSize={2} />
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="vela-body-small vela-muted">
-              No subscription URL yet — generate one for this user.
-            </p>
-            <div className="vela-inline">
-              <button
-                type="button"
-                className={secondaryButton}
-                disabled={busy}
-                onClick={() => void mint()}
-              >
-                {busy ? "Generating…" : "Generate"}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </section>
+          </div>
+        </div>
+      ) : (
+        <div className="empty" style={{ padding: "34px 20px" }}>
+          <div className="glyph">
+            <Icon name="link" />
+          </div>
+          <div className="ttl">No subscription yet</div>
+          <div className="body">Generate a subscription URL once access is granted.</div>
+          <div className="acts">
+            <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void mint()}>
+              Generate subscription
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -59,31 +59,21 @@ export default function PresetDialog({
     <Modal
       title={preset.label}
       description={preset.summary}
+      width={560}
       onClose={onClose}
-      wide
       footer={
         <>
-          <button
-            type="button"
-            className="vela-btn vela-btn--text"
-            onClick={onClose}
-          >
+          <span className="small-2 dim" style={{ maxWidth: 300 }}>
+            The preset merges into the editor. <strong>Save config</strong> applies it.
+          </span>
+          <span className="spacer" />
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button
-            type="button"
-            className="vela-btn vela-btn--text"
-            disabled={busy}
-            onClick={() => void build()}
-          >
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void build()}>
             {busy ? "Building…" : preview ? "Build again" : "Build preview"}
           </button>
-          {preview && (
-            <CopyButton
-              text={JSON.stringify(preview.config, null, 2)}
-              label="Copy JSON"
-            />
-          )}
+          {preview && <CopyButton text={JSON.stringify(preview.config, null, 2)} label="Copy JSON" />}
           <button
             type="button"
             className={primaryButton}
@@ -95,21 +85,20 @@ export default function PresetDialog({
               }
             }}
           >
-            Fill editor
+            Merge into editor
           </button>
         </>
       }
     >
-      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+      <div className="form-cols">
         {preset.fields.map((field) => (
-          <Field key={field.name} label={field.label} hint={field.hint}>
+          <Field key={field.name} label={field.label} hint={field.hint} htmlFor={`pf-${field.name}`}>
             {field.choices && field.choices.length > 0 ? (
               <select
+                id={`pf-${field.name}`}
                 className={selectClass}
                 value={values[field.name] ?? ""}
-                onChange={(event) =>
-                  setValues({ ...values, [field.name]: event.target.value })
-                }
+                onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
               >
                 {field.choices.map((choice) => (
                   <option key={choice.value} value={choice.value}>
@@ -119,12 +108,11 @@ export default function PresetDialog({
               </select>
             ) : (
               <input
-                className={`${inputClass} vela-field__input--mono`}
-                placeholder=" "
+                id={`pf-${field.name}`}
+                className={`${inputClass} input-mono`}
                 value={values[field.name] ?? ""}
-                onChange={(event) =>
-                  setValues({ ...values, [field.name]: event.target.value })
-                }
+                spellCheck={false}
+                onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
               />
             )}
           </Field>
@@ -132,31 +120,25 @@ export default function PresetDialog({
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
       {preview && preview.warnings.length > 0 && (
-        <div className="vela-banner vela-banner--warning">
-          <Icon name="alert-triangle" />
-          <span>
+        <div className="note note-warn">
+          <Icon name="alert" />
+          <div className="body">
             {preview.warnings.map((warning) => (
-              <span key={warning} className="vela-stack">
-                {warning}
-              </span>
+              <div key={warning}>{warning}</div>
             ))}
-          </span>
+          </div>
         </div>
       )}
       {preview && (
-        <div className="vela-card vela-card--tonal">
-          <div className="vela-card__head">
-            <h3 className="vela-card__title">Preview</h3>
-            <span className="vela-card__meta">merged document</span>
+        <div>
+          <div className="row" style={{ marginBottom: 6 }}>
+            <span className="eyebrow">Preview</span>
+            <span className="spacer" />
+            <span className="small-2 muted">merged document</span>
           </div>
-          <div className="vela-card__body vela-card__body--flush">
-            <pre className="vela-code preset-preview">
-              {JSON.stringify(preview.config, null, 2)}
-            </pre>
+          <div className="codeblock" style={{ maxHeight: 260 }}>
+            <pre>{JSON.stringify(preview.config, null, 2)}</pre>
           </div>
-          <p className="vela-card__note">
-            The merged document is not saved until you press Save config.
-          </p>
         </div>
       )}
     </Modal>

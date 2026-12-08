@@ -2,41 +2,70 @@
  * The fleet view: every node with its drift and liveness at a glance.
  *
  * WHY the drift fetch is one sync call per node: the API has no bulk drift
- * endpoint, and the milestone's claim is that the existing node-scoped
- * surface is enough. The fan-out is deliberate and bounded by the fleet
- * size; a bulk endpoint can be added later without changing this page's
- * shape. A failed sync for one node leaves that row "unknown" instead of
- * blanking the table.
+ * endpoint, and the existing node-scoped surface is enough; a failed sync
+ * for one node leaves that row "unknown" instead of blanking the table.
+ *
+ * WHY the page polls every 30 seconds: the design promises heartbeat-age
+ * data, and the pull model means nothing here can be pushed to a node.
+ *
+ * WHY the row menu lives at the top layer: the table scrolls horizontally
+ * inside its card, and a menu anchored inside it would be clipped.
  */
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import type { FormEvent } from "react";
 
-import { createNode, getNodeSync, listNodes } from "../api";
-import Badge from "../components/Badge";
+import { createNode, deleteNode, getNodeSync, listNodes, mintNodeToken, updateNodeGeodata } from "../api";
+import ConfirmDialog from "../components/ConfirmDialog";
 import EmptyState from "../components/EmptyState";
 import ErrorNote from "../components/ErrorNote";
 import Field from "../components/Field";
-import HashChip from "../components/HashChip";
 import Icon from "../components/icons";
+import Menu from "../components/Menu";
 import Modal from "../components/Modal";
-import { inputClass } from "../components/styles";
-import type { FleetRow } from "../lib/fleet";
-import { STATE_LABEL, STATE_TONE, fleetRows } from "../lib/fleet";
-import { daysUntilIso, nearestCert } from "../lib/cert";
-import { relativeTime } from "../lib/format";
-import type { NodeOut, NodeSyncOut } from "../types";
+import TokenDialog from "../components/TokenDialog";
+import { toast } from "../lib/toast";
+import { fleetRows, type FleetRow } from "../lib/fleet";
+import { nearestCert } from "../lib/cert";
+import { fmtTimestamp } from "../lib/format";
+import { usePageTitle } from "../lib/usePageTitle";
+import type { NodeOut, NodeSyncOut, NodeTokenOut } from "../types";
+
+type NodeFilter = "all" | "insync" | "drift" | "unhealthy" | "pending";
+
+function matchesFilter(state: FleetRow["state"], filter: NodeFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "insync":
+      return state === "in-sync";
+    case "drift":
+      return state === "drifted" || state === "error";
+    case "unhealthy":
+      return state === "error";
+    case "pending":
+      return state === "pending";
+  }
+}
 
 export default function FleetPage() {
+  usePageTitle("Nodes");
   const [nodes, setNodes] = useState<NodeOut[] | null>(null);
   const [syncs, setSyncs] = useState<Record<string, NodeSyncOut | null>>({});
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<NodeFilter>("all");
   const [adding, setAdding] = useState(false);
+  const [tokenFor, setTokenFor] = useState<{ nodeId: string; minted: NodeTokenOut } | null>(null);
+  const [deleting, setDeleting] = useState<NodeOut | null>(null);
   const navigate = useNavigate();
+  const loading = useRef(false);
 
   const load = useCallback(async () => {
+    if (loading.current) return;
+    loading.current = true;
     const listing = await listNodes();
     if (listing.error) {
+      loading.current = false;
       setError(listing.error);
       setNodes([]);
       return;
@@ -48,52 +77,54 @@ export default function FleetPage() {
     list.forEach((node, index) => {
       map[node.id] = results[index].data;
     });
+    loading.current = false;
     setSyncs(map);
     setError(null);
   }, []);
 
   useEffect(() => {
     void load();
+    const timer = setInterval(() => void load(), 30_000);
+    return () => clearInterval(timer);
   }, [load]);
 
   const rows = fleetRows(nodes ?? [], syncs);
-  const inSync = rows.filter((row) => row.state === "in-sync").length;
-  const drifted = rows.filter((row) => row.state === "drifted").length;
-  const errored = rows.filter((row) => row.state === "error").length;
-  const attention = drifted + errored;
-  const firstError =
-    rows.find((row) => row.sync?.last_error)?.sync?.last_error ?? null;
+  const counts: Record<NodeFilter, number> = {
+    all: rows.length,
+    insync: rows.filter((row) => matchesFilter(row.state, "insync")).length,
+    drift: rows.filter((row) => matchesFilter(row.state, "drift")).length,
+    unhealthy: rows.filter((row) => matchesFilter(row.state, "unhealthy")).length,
+    pending: rows.filter((row) => matchesFilter(row.state, "pending")).length,
+  };
+  const visible = rows.filter((row) => matchesFilter(row.state, filter));
 
-  let nextExpiry: { domain: string; days: number } | null = null;
-  for (const row of rows) {
-    for (const cert of row.sync?.certs ?? []) {
-      const days = daysUntilIso(cert.not_after);
-      if (days !== null && (!nextExpiry || days < nextExpiry.days)) {
-        nextExpiry = { domain: cert.domain, days };
-      }
+  const requestToken = async (nodeId: string) => {
+    const result = await mintNodeToken(nodeId);
+    if (result.error || !result.data) {
+      toast("bad", "Token not generated", result.error ?? undefined);
+      return;
     }
-  }
+    setTokenFor({ nodeId, minted: result.data });
+  };
+
+  const requestGeodata = async (nodeId: string) => {
+    const result = await updateNodeGeodata(nodeId);
+    if (result.error) {
+      toast("bad", "Geodata refresh not requested", result.error);
+      return;
+    }
+    toast("ok", "Geodata refresh requested", `${nodeId} applies it on its next pull`);
+  };
 
   return (
-    <>
-      <div className="vela-pagehead">
-        <div className="vela-pagehead__text">
-          <h1 className="vela-pagehead__title">Nodes</h1>
+    <div className="view">
+      <div className="page-head">
+        <div className="grow">
+          <h1 className="page-title">Nodes</h1>
+          <p className="page-sub">A node is one row, one token and one container image.</p>
         </div>
-        <div className="vela-pagehead__actions">
-          <button
-            type="button"
-            className="vela-btn vela-btn--outlined"
-            onClick={() => void load()}
-          >
-            <Icon name="refresh-cw" />
-            Refresh
-          </button>
-          <button
-            type="button"
-            className="vela-btn vela-btn--filled"
-            onClick={() => setAdding(true)}
-          >
+        <div className="actions">
+          <button className="btn btn-primary" type="button" onClick={() => setAdding(true)}>
             <Icon name="plus" />
             Add node
           </button>
@@ -102,83 +133,86 @@ export default function FleetPage() {
 
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <div className="page-body">
-        <div className="vela-card vela-card--filled nodes-summary-card">
-          <div className="vela-card__body vela-card__body--flush">
-            <div className="nodes-summary">
-              <div className="nodes-summary__cell">
-                <span className="vela-headline-medium nodes-summary__value">
-                  {rows.length}
-                </span>
-                <span className="vela-label-medium nodes-summary__label">
-                  Nodes
-                </span>
-                <span className="vela-body-small nodes-summary__hint">
-                  {drifted} drifted · {errored} error
-                </span>
-              </div>
-              <div className="nodes-summary__cell">
-                <span className="vela-headline-medium nodes-summary__value">
-                  {inSync}
-                </span>
-                <span className="vela-label-medium nodes-summary__label">
-                  In sync
-                </span>
-                <span className="vela-body-small nodes-summary__hint">
-                  configuration matches desired
-                </span>
-              </div>
-              <div className="nodes-summary__cell">
-                <span className="vela-headline-medium nodes-summary__value">
-                  {attention}
-                </span>
-                <span className="vela-label-medium nodes-summary__label">
-                  Needs attention
-                </span>
-                <span className="vela-body-small nodes-summary__hint">
-                  {firstError ?? "no reported errors"}
-                </span>
-              </div>
-              <div className="nodes-summary__cell">
-                <span className="vela-headline-medium nodes-summary__value">
-                  {nextExpiry
-                    ? `${nextExpiry.days} day${nextExpiry.days === 1 ? "" : "s"}`
-                    : "—"}
-                </span>
-                <span className="vela-label-medium nodes-summary__label">
-                  Earliest expiry
-                </span>
-                <span className="vela-body-small nodes-summary__hint">
-                  {nextExpiry?.domain ?? "no certificate reported"}
-                </span>
-              </div>
-            </div>
-          </div>
+      {nodes !== null && rows.length > 0 && (
+        <div className="chips" style={{ marginBottom: 12 }} role="group" aria-label="Filter nodes">
+          {(
+            [
+              ["all", "All"],
+              ["insync", "In sync"],
+              ["drift", "Drifted"],
+              ["unhealthy", "Unhealthy"],
+              ["pending", "Pending"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="chip"
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+            >
+              {label} <span className="n">{counts[value]}</span>
+            </button>
+          ))}
         </div>
+      )}
 
-        <div className="vela-toolbar">
-          <span className="vela-toolbar__meta">
-            <span className="vela-num">{rows.length}</span> node
-            {rows.length === 1 ? "" : "s"}
-            {drifted > 0 ? ` · ${drifted} drifted` : ""}
-          </span>
-        </div>
-
+      <div className="card">
         {nodes === null ? (
-          <EmptyState>Loading nodes…</EmptyState>
+          <div style={{ padding: "14px 18px 18px" }}>
+            <div className="skel skel-row" />
+            <div className="skel skel-row" />
+            <div className="skel skel-row" style={{ width: "86%" }} />
+          </div>
         ) : rows.length === 0 ? (
-          <EmptyState>No nodes yet — add the first one.</EmptyState>
+          <EmptyState
+            icon="node"
+            title="No nodes yet"
+            body="Create a node, then generate its token from the node's Settings page."
+            action={
+              <button className="btn btn-primary" type="button" onClick={() => setAdding(true)}>
+                <Icon name="plus" />
+                Add node
+              </button>
+            }
+          />
         ) : (
-          <div className="vela-card nodes-tablecard">
-            <div className="vela-card__body vela-card__body--flush">
-              <div className="vela-tablewrap">
-                <FleetTable rows={rows} />
-              </div>
-              <p className="vela-card__note">
-                Drift is computed from the applied and desired config hashes
-                reported at each heartbeat.
-              </p>
-            </div>
+          <div className="scroll-x">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Node</th>
+                  <th>Sync</th>
+                  <th>Health</th>
+                  <th>Env</th>
+                  <th>Versions</th>
+                  <th>Cert expiry</th>
+                  <th>Created</th>
+                  <th className="ta-r">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => (
+                  <NodeRow
+                    key={row.node.id}
+                    row={row}
+                    onOpen={() => navigate(`/nodes/${row.node.id}/overview`)}
+                    onToken={() => void requestToken(row.node.id)}
+                    onGeodata={() => void requestGeodata(row.node.id)}
+                    onDelete={() => setDeleting(row.node)}
+                  />
+                ))}
+                {visible.length === 0 && (
+                  <tr>
+                    <td colSpan={8}>
+                      <div className="small-2 muted" style={{ padding: "6px 0" }}>
+                        No nodes match this filter.
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
@@ -188,180 +222,161 @@ export default function FleetPage() {
           onClose={() => setAdding(false)}
           onCreated={(id) => {
             setAdding(false);
-            navigate(`/nodes/${id}`);
+            toast("ok", "Node created", "Generate its token in Settings");
+            navigate(`/nodes/${id}/overview`);
           }}
         />
       )}
-    </>
-  );
-}
 
-/** The one table of nodes; a row links to that node's detail page. */
-function FleetTable({ rows }: { rows: FleetRow[] }) {
-  return (
-    <table className="vela-table vela-table--fixed nodes-table">
-      <caption className="nodes-caption">
-        Enrolled nodes with configuration drift, liveness and certificate state
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col" className="vela-table__first nodes-col--node">
-            Node
-          </th>
-          <th scope="col" className="nodes-col--domain">
-            Domain
-          </th>
-          <th scope="col" className="nodes-col--state">
-            State
-          </th>
-          <th scope="col" className="nodes-col--health">
-            Health
-          </th>
-          <th scope="col" className="nodes-col--tls">
-            TLS certificate
-          </th>
-          <th scope="col" className="nodes-col--seen">
-            Last seen
-          </th>
-          <th scope="col" className="nodes-col--config">
-            Configuration
-          </th>
-          <th scope="col" className="nodes-col--error">
-            Last error
-          </th>
-          <th scope="col" className="nodes-col--chev" aria-label="Row actions" />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ node, sync, state }) => (
-          <tr key={node.id}>
-            <td className="vela-table__first">
-              <div className="vela-stack">
-                <Link className="vela-rowlink nodes-namelink" to={`/nodes/${node.id}`}>
-                  <strong>{node.label}</strong>
-                </Link>
-                <span className="vela-mono vela-muted nodes-truncate">
-                  {node.id}
-                </span>
-              </div>
-            </td>
-            <td className="vela-cell--mono">
-              <span className="nodes-truncate" title={node.address || undefined}>
-                {node.address || "—"}
-              </span>
-            </td>
-            <td>
-              <div className="vela-inline">
-                <Badge tone={STATE_TONE[state]}>{STATE_LABEL[state]}</Badge>
-                {sync && sync.warnings.length > 0 && (
-                  <span className="vela-body-small vela-muted" title={sync.warnings.join("\n")}>
-                    {sync.warnings.length} warning
-                    {sync.warnings.length === 1 ? "" : "s"}
-                  </span>
-                )}
-              </div>
-            </td>
-            <td>
-              <HealthCell health={sync?.health ?? null} />
-            </td>
-            <td>
-              <TlsCertCell certs={sync?.certs ?? []} />
-            </td>
-            <td>
-              <span className="vela-num vela-muted">
-                {relativeTime(sync?.last_seen ?? null)}
-              </span>
-            </td>
-            <td>
-              <div className="vela-stack nodes-hashes">
-                <HashChip hash={sync?.applied_hash ?? null} label="applied" />
-                <HashChip hash={sync?.desired_hash ?? null} label="desired" />
-              </div>
-            </td>
-            <td>
-              {sync?.last_error ? (
-                <span className="vela-body-small nodes-err">
-                  {sync.last_error}
-                </span>
-              ) : (
-                <span className="nodes-dash">—</span>
-              )}
-            </td>
-            <td className="vela-cell--actions">
-              <Link
-                to={`/nodes/${node.id}`}
-                className="vela-iconbtn vela-iconbtn--sm"
-                aria-label={`Open ${node.label}`}
-              >
-                <Icon name="chevron-right" />
-              </Link>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
+      {tokenFor && <TokenDialog nodeId={tokenFor.nodeId} minted={tokenFor.minted} onClose={() => setTokenFor(null)} />}
 
-/**
- * The fleet health column: a coloured marker plus the reported state, so a
- * healthy row and an unreported one never read alike at a glance. The
- * server stores "ok" on a succeeded stage and "error:<stage>" otherwise
- * (node_state_service.ts) — never "healthy".
- */
-function HealthCell({ health }: { health: string | null }) {
-  if (!health) {
-    return (
-      <span className="nodes-health" data-tone="neutral">
-        <span className="vela-dot" aria-hidden="true" />
-        unknown
-      </span>
-    );
-  }
-  return (
-    <span
-      className="nodes-health"
-      data-tone={health === "ok" ? "success" : "warning"}
-    >
-      <span className="vela-dot" aria-hidden="true" />
-      {health}
-    </span>
-  );
-}
-
-/**
- * The fleet TLS column: the nearest expiry across the node's assigned
- * certificates. WHY the nearest: the admin's renewal attention goes to
- * the soonest deadline, and the cron renews per-domain anyway.
- */
-function TlsCertCell({
-  certs,
-}: {
-  certs: Array<{ domain: string; not_after: string; profile: string }>;
-}) {
-  const nearest = nearestCert(certs);
-  if (!nearest) {
-    return <span className="nodes-dash">—</span>;
-  }
-  return (
-    <div
-      className="vela-stack"
-      title={certs.map((cert) => `${cert.domain} · ${cert.profile}`).join("\n")}
-    >
-      <span className="vela-num nodes-truncate">
-        {nearest.days} days left
-      </span>
-      <span className="vela-mono vela-muted nodes-truncate">
-        {nearest.domain}
-      </span>
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${deleting.id}?`}
+          body="Removes the token, config, access, registry, REALITY keys and certificate assignment. The machine keeps running its last applied config; destroy it separately."
+          typed={deleting.id}
+          confirmLabel="Delete node"
+          danger
+          onClose={() => setDeleting(null)}
+          onConfirm={() => {
+            void (async () => {
+              const result = await deleteNode(deleting.id);
+              if (result.error) {
+                toast("bad", "Node not deleted", result.error);
+                return;
+              }
+              toast("ok", "Node deleted", `${deleting.id} keeps running on its host until you destroy it`);
+              void load();
+            })();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function NodeRow({
+  row,
+  onOpen,
+  onToken,
+  onGeodata,
+  onDelete,
+}: {
+  row: FleetRow;
+  onOpen: () => void;
+  onToken: () => void;
+  onGeodata: () => void;
+  onDelete: () => void;
+}) {
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const { node, sync, state } = row;
+  const nearest = sync ? nearestCert(sync.certs) : null;
+
+  return (
+    <tr
+      className="rowlink"
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("button, a, input, select")) return;
+        onOpen();
+      }}
+    >
+      <td>
+        <div className="cell-main">{node.label}</div>
+        <div className="cell-sub">{node.id}</div>
+      </td>
+      <td>
+        {state === "in-sync" && (
+          <span className="pill pill-ok">
+            <span className="dot" />
+            In sync
+          </span>
+        )}
+        {(state === "drifted" || state === "error") && (
+          <span className="pill pill-warn">
+            <span className="dot" />
+            Drifted
+          </span>
+        )}
+        {state === "pending" && (
+          <span className="pill pill-plain">
+            <span className="dot" />
+            Pending
+          </span>
+        )}
+        {state === "no-config" && <span className="pill pill-plain">no config</span>}
+        {state === "unknown" && <span className="pill pill-plain">no report yet</span>}
+      </td>
+      <td>
+        {sync?.health?.startsWith("error:") && (
+          <span className="pill pill-danger">
+            <Icon name="alert" className="ic" />
+            {sync.health}
+          </span>
+        )}
+        {sync?.health === "ok" && (
+          <span className="pill pill-ok">
+            <Icon name="check" className="ic" />
+            ok
+          </span>
+        )}
+        {sync && !sync.health && <span className="pill pill-plain">no report yet</span>}
+        {!sync && <span className="dim small-2">—</span>}
+      </td>
+      <td>
+        {node.cert_environment === "staging" ? (
+          <span className="pill pill-info">staging</span>
+        ) : (
+          <span className="pill pill-outline">production</span>
+        )}
+      </td>
+      <td>
+        <span className="cell-mono" style={{ display: "block" }}>
+          agent {sync?.agent_version ?? "—"}
+        </span>
+        <span className="cell-mono" style={{ display: "block" }}>
+          xray {sync?.xray_version ?? "—"}
+        </span>
+      </td>
+      <td>
+        {nearest ? (
+          <span className="cell-mono" title={nearest.domain}>
+            {nearest.days}d
+          </span>
+        ) : (
+          <span className="dim small-2">—</span>
+        )}
+      </td>
+      <td className="cell-mono">{fmtTimestamp(node.created_at)}</td>
+      <td className="ta-r">
+        <button
+          type="button"
+          className="btn-icon"
+          aria-label={`Actions for ${node.label}`}
+          aria-haspopup="true"
+          onClick={(event) => setMenuAnchor(event.currentTarget)}
+        >
+          <Icon name="dots" />
+        </button>
+        {menuAnchor && (
+          <Menu
+            anchor={menuAnchor}
+            onClose={() => setMenuAnchor(null)}
+            items={[
+              { icon: "key", label: "Regenerate token…", onSelect: onToken },
+              { icon: "refresh", label: "Refresh geodata", onSelect: onGeodata },
+              "sep",
+              { icon: "trash", label: "Delete node…", danger: true, onSelect: onDelete },
+            ]}
+          />
+        )}
+      </td>
+    </tr>
   );
 }
 
 /**
  * Create a node with the identity the admin must choose. The share-link
- * domain is optional here and can be changed later on the node page; the
- * node's reported IP shows up on its own after the node enrolls.
+ * domain is optional here and can be changed later on the node page.
  */
 function CreateNodeDialog({
   onClose,
@@ -378,10 +393,15 @@ function CreateNodeDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const trimmedId = id.trim();
+    if (!/^[a-z0-9]{1,32}$/.test(trimmedId)) {
+      setError("Use 1–32 lowercase letters or digits.");
+      return;
+    }
     setBusy(true);
     setError(null);
     const result = await createNode({
-      id: id.trim(),
+      id: trimmedId,
       label: label.trim(),
       address: address.trim(),
     });
@@ -390,74 +410,61 @@ function CreateNodeDialog({
       setError(result.error);
       return;
     }
-    onCreated(id.trim());
+    onCreated(trimmedId);
   };
 
   return (
     <Modal
       title="Add node"
-      description="The id is permanent and keys every config tag; the label is what the fleet shows."
-      icon="server"
+      width={470}
       onClose={onClose}
       footer={
         <>
-          <button
-            type="button"
-            className="vela-btn vela-btn--text"
-            onClick={onClose}
-          >
+          <span className="spacer" />
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button
-            type="submit"
-            form="add-node-form"
-            className="vela-btn vela-btn--filled"
-            disabled={busy || !id.trim() || !label.trim()}
-          >
+          <button type="submit" form="add-node-form" className="btn btn-primary" disabled={busy}>
             {busy ? "Creating…" : "Create node"}
           </button>
         </>
       }
     >
-      <form id="add-node-form" className="vela-stack" onSubmit={submit}>
-        {error && <ErrorNote>{error}</ErrorNote>}
-        <Field label="Node ID" hint="Lowercase letters and digits, max 32.">
+      <form id="add-node-form" className="form-grid" onSubmit={submit}>
+        <Field label="Node id" htmlFor="an-id" error={error ?? undefined}>
           <input
-            className={inputClass}
-            placeholder=" "
+            id="an-id"
+            className={`input input-mono${error ? " is-invalid" : ""}`}
             value={id}
             autoComplete="off"
-            spellCheck="false"
+            spellCheck={false}
             onChange={(event) => setId(event.target.value)}
-            aria-label="Node ID"
           />
+          <span className="help">1–32 lowercase letters or digits. Permanent.</span>
         </Field>
-        <Field
-          label="Node label"
-          hint="Shown in the fleet, in share links, and in per-node access sections."
-        >
+        <Field label="Label" htmlFor="an-label">
           <input
-            className={inputClass}
-            placeholder=" "
+            id="an-label"
+            className="input"
             value={label}
             autoComplete="off"
             onChange={(event) => setLabel(event.target.value)}
-            aria-label="Node label"
           />
+          <span className="help">Shown in lists.</span>
         </Field>
-        <Field
-          label="Address"
-          hint="Optional share-link domain; it can be set or changed later on the node page."
-        >
+        <Field label={<>Domain <span className="dim" style={{ fontWeight: 400 }}>optional now</span></>} htmlFor="an-address">
           <input
-            className={inputClass}
-            placeholder=" "
+            id="an-address"
+            className="input input-mono"
             value={address}
             autoComplete="off"
-            spellCheck="false"
+            spellCheck={false}
             onChange={(event) => setAddress(event.target.value)}
-            aria-label="Node address"
           />
+          <span className="help">
+            Used for REALITY <span className="mono">serverNames</span> and share links. Set the DNS record to{" "}
+            <strong>DNS only</strong>; a proxied record breaks the tunnel.
+          </span>
         </Field>
       </form>
     </Modal>

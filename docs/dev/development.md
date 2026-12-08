@@ -39,7 +39,7 @@ npm --prefix frontend run dev       # Vite at 5173, proxies /api to 8787
 `npm run dev` stubs `frontend/dist` so the Worker can start without a SPA
 build. For SPA work, run Vite separately; its proxy targets port 8787. The
 SPA is served under `/admin` in production; public URLs are
-`/admin/nodes`, `/admin/certs`, and so on, while the router's internal paths
+`/admin/nodes`, `/admin/certificates`, and so on, while the router's internal paths
 omit the `/admin` base.
 
 Useful endpoints while developing:

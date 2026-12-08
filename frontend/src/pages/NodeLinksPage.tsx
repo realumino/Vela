@@ -1,59 +1,60 @@
 /**
- * Inbound link management for one node.
+ * The node's Links tab: one card per inbound with its link variants.
  *
- * WHY this page replaces the old "profiles" tab: every inbound is managed
- * the same way, whether or not it carries extra settings. The inbound's
- * label is the name of its default link; extra views (CDN fronting, another
- * port) are variants attached to the same registry id. Outbounds are listed
- * here too, with the internal attribute that matters — a blackhole is a
- * fallback route, never an exit a user can be assigned.
+ * WHY variants and not profiles: every inbound is managed the same way,
+ * whether or not it carries extra settings. The inbound's label is the
+ * name of its default link; extra views (CDN fronting, another port) are
+ * variants attached to the same registry id.
  *
  * WHY nothing here touches the runtime config: links are a client-side
  * view over an existing inbound. A rename or a variant changes generated
- * URIs only, so no node has to re-render or restart.
+ * URIs only, so no node has to re-render or restart. Registry edits
+ * (rename, rebind, delete) live in the Configuration tab.
  */
 import { useCallback, useEffect, useState } from "react";
 import { useOutletContext } from "react-router";
-import type { FormEvent } from "react";
 
-import {
-  createInboundLink,
-  deleteInboundLink,
-  deleteNodeInbound,
-  deleteNodeOutbound,
-  getNodeInbounds,
-  getNodeOutbounds,
-  listInboundLinks,
-  updateInboundLink,
-  updateNodeInbound,
-  updateNodeOutbound,
-} from "../api";
-import Badge from "../components/Badge";
-import ConfirmButton from "../components/ConfirmButton";
+import { createInboundLink, deleteInboundLink, getNodeInbounds, listInboundLinks, updateInboundLink } from "../api";
 import EmptyState from "../components/EmptyState";
 import ErrorNote from "../components/ErrorNote";
 import Field from "../components/Field";
 import Icon from "../components/icons";
-import { inputClass, selectClass } from "../components/styles";
-import type {
-  InboundLinkIn,
-  InboundLinkOut,
-  InboundOut,
-  OutboundOut,
-} from "../types";
+import Modal from "../components/Modal";
+import { toast } from "../lib/toast";
+import { usePageTitle } from "../lib/usePageTitle";
+import { fmtTimestamp } from "../lib/format";
+import type { InboundLinkIn, InboundLinkOut, InboundOut } from "../types";
 import type { NodeOutletContext } from "./NodeLayout";
 
+/** The override keys the plane accepts on a link. */
+const OVERRIDE_KEYS = [
+  "address",
+  "alpn",
+  "fp",
+  "host",
+  "mode",
+  "path",
+  "port",
+  "security",
+  "serviceName",
+  "sni",
+] as const;
+
 export default function NodeLinksPage() {
-  const { nodeId, reload } = useOutletContext<NodeOutletContext>();
+  const { nodeId, node, reload } = useOutletContext<NodeOutletContext>();
+  usePageTitle(`${node.label} · links`);
   const [inbounds, setInbounds] = useState<InboundOut[] | null | undefined>(undefined);
-  const [outbounds, setOutbounds] = useState<OutboundOut[]>([]);
   const [links, setLinks] = useState<InboundLinkOut[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [variant, setVariant] = useState<{
+    mode: "create" | "edit";
+    initial?: InboundLinkOut;
+    inboundId?: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
-    const [inboundResult, outboundResult, linkResult] = await Promise.all([
+    const [inboundResult, linkResult] = await Promise.all([
       getNodeInbounds(nodeId),
-      getNodeOutbounds(nodeId),
       listInboundLinks(nodeId),
     ]);
     if (inboundResult.status === 503) {
@@ -65,17 +66,12 @@ export default function NodeLinksPage() {
       setError(inboundResult.error);
       return;
     }
-    if (outboundResult.error) {
-      setError(outboundResult.error);
-      return;
-    }
     if (linkResult.error) {
       setError(linkResult.error);
       return;
     }
     setError(null);
     setInbounds(inboundResult.data ?? []);
-    setOutbounds(outboundResult.data ?? []);
     setLinks(linkResult.data ?? []);
   }, [nodeId]);
 
@@ -88,538 +84,220 @@ export default function NodeLinksPage() {
     await reload();
   };
 
-  if (inbounds === undefined) {
-    return <EmptyState>Loading links…</EmptyState>;
-  }
-  if (inbounds === null) {
-    return (
-      <EmptyState>
-        This node has no config, so it has no inbounds to manage.
-      </EmptyState>
-    );
-  }
-
   return (
-    <>
+    <div className="stack">
       {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="note note-neutral">
+        <Icon name="link" />
+        <div className="body">A variant changes what clients dial: address, port, SNI, fingerprint or CDN front.</div>
+      </div>
 
-      <section className="vela-section" aria-labelledby="links-inbounds-title">
-        <div className="vela-section__head">
-          <h2 className="vela-section__title" id="links-inbounds-title">
-            Inbounds
-          </h2>
-          <p className="vela-section__hint">
-            Every inbound is listed; variants add client-facing links without
-            changing the runtime config.
-          </p>
+      {inbounds === undefined ? (
+        <div className="card">
+          <div className="card-body" style={{ padding: "14px 18px 18px" }}>
+            <div className="skel skel-row" />
+            <div className="skel skel-row" />
+          </div>
         </div>
-
-        {inbounds.length === 0 ? (
-          <EmptyState>The config declares no inbounds.</EmptyState>
-        ) : (
-          <div className="vela-card">
-            <div className="vela-card__body vela-card__body--flush">
-              <div className="vela-tablewrap">
-                <table className="vela-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="vela-table__first">
-                        Name
-                      </th>
-                      <th scope="col">Tag</th>
-                      <th scope="col">Transport</th>
-                      <th scope="col">Variants</th>
-                      <th scope="col" className="vela-cell--actions">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {inbounds.map((inbound) => (
-                      <InboundRows
-                        key={inbound.id}
-                        nodeId={nodeId}
-                        inbound={inbound}
-                        allInbounds={inbounds}
-                        links={links.filter((link) => link.inbound_id === inbound.id)}
-                        onChanged={() => void afterMutation()}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <p className="vela-card__note">
-              Renaming an endpoint changes generated links only; the node never
-              re-renders for a label change.
-            </p>
-          </div>
-        )}
-      </section>
-
-      <section className="vela-section" aria-labelledby="links-outbounds-title">
-        <div className="vela-section__head">
-          <h2 className="vela-section__title" id="links-outbounds-title">
-            Outbounds
-          </h2>
-          <p className="vela-section__hint">
-            One row per exit; BLOCK is the fallback route and is never
-            assignable.
-          </p>
+      ) : inbounds === null ? (
+        <div className="card">
+          <EmptyState
+            icon="link"
+            title="No inbounds yet"
+            body="This node has no config, so it has no inbounds to manage."
+          />
         </div>
-
-        {outbounds.length === 0 ? (
-          <EmptyState>The config declares no outbounds.</EmptyState>
-        ) : (
-          <div className="vela-card">
-            <div className="vela-card__body vela-card__body--flush">
-              <div className="vela-tablewrap">
-                <table className="vela-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="vela-table__first">
-                        Name
-                      </th>
-                      <th scope="col">Tag</th>
-                      <th scope="col">Kind</th>
-                      <th scope="col" className="vela-cell--actions">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {outbounds.map((outbound) => (
-                      <OutboundRow
-                        key={outbound.id}
-                        endpoint={outbound}
-                        onSave={(body) =>
-                          updateNodeOutbound(nodeId, outbound.id, body).then(
-                            (result) => {
-                              if (!result.error) {
-                                void afterMutation();
-                              }
-                              return result.error;
-                            },
-                          )
-                        }
-                        onDelete={() =>
-                          deleteNodeOutbound(nodeId, outbound.id).then((result) => {
-                            if (!result.error) {
-                              void afterMutation();
-                            }
-                            return result.error;
-                          })
-                        }
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-    </>
-  );
-}
-
-/**
- * One inbound: its editable row plus a sub-row holding its variants.
- *
- * WHY the sub-row: variants belong to exactly one inbound, and a second
- * table would duplicate the parent identity in every row.
- */
-function InboundRows({
-  nodeId,
-  inbound,
-  allInbounds,
-  links,
-  onChanged,
-}: {
-  nodeId: string;
-  inbound: InboundOut;
-  allInbounds: InboundOut[];
-  links: InboundLinkOut[];
-  onChanged: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [editingLink, setEditingLink] = useState<string | null>(null);
-  const [label, setLabel] = useState(inbound.label);
-  const [tag, setTag] = useState(inbound.tag);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    const result = await updateNodeInbound(nodeId, inbound.id, {
-      label: label.trim(),
-      tag: tag.trim(),
-    });
-    setBusy(false);
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    setEditing(false);
-    onChanged();
-  };
-
-  return (
-    <>
-      <tr>
-        <td className="vela-table__first">
-          {editing ? (
-            <input
-              className={inputClass}
-              style={{ minWidth: 140 }}
-              value={label}
-              onChange={(event) => setLabel(event.target.value)}
-              aria-label="Inbound name"
-            />
-          ) : (
-            <div className="vela-stack">
-              <span className="vela-title-small">{inbound.label}</span>
-              <span className="vela-mono vela-muted">{inbound.id}</span>
-            </div>
-          )}
-        </td>
-        <td className="vela-cell--mono">
-          {editing ? (
-            <input
-              className={`${inputClass} vela-field__input--mono`}
-              style={{ minWidth: 120 }}
-              value={tag}
-              onChange={(event) => setTag(event.target.value)}
-              aria-label="Inbound tag"
-            />
-          ) : (
-            inbound.tag
-          )}
-        </td>
-        <td>
-          {inbound.protocol || "—"} · {inbound.network || "—"} ·{" "}
-          {inbound.security || "none"}
-        </td>
-        <td>
-          {links.length} variant{links.length === 1 ? "" : "s"}
-        </td>
-        <td className="vela-cell--actions">
-          <div className="flex flex-wrap items-center justify-end gap-1">
-            {editing ? (
-              <>
-                <button
-                  type="button"
-                  className="vela-btn vela-btn--filled vela-btn--sm"
-                  disabled={busy}
-                  onClick={() => void save()}
-                >
-                  {busy ? "Saving…" : "Save"}
-                </button>
-                <button
-                  type="button"
-                  className="vela-btn vela-btn--text vela-btn--sm"
-                  onClick={() => {
-                    setLabel(inbound.label);
-                    setTag(inbound.tag);
-                    setError(null);
-                    setEditing(false);
-                  }}
-                >
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="vela-btn vela-btn--text vela-btn--sm"
-                  onClick={() => setEditing(true)}
-                >
-                  Edit
-                </button>
-                <ConfirmButton
-                  className="vela-btn vela-btn--text vela-btn--sm vela-btn--danger"
-                  message={`Delete "${inbound.id}" from the registry? Only possible when the config no longer declares it and nothing references it.`}
-                  onConfirm={() => {
-                    void deleteNodeInbound(nodeId, inbound.id).then((result) => {
-                      if (result.error) {
-                        setError(result.error);
-                        return;
-                      }
-                      onChanged();
-                    });
-                  }}
-                >
-                  Delete
-                </ConfirmButton>
-              </>
-            )}
-          </div>
-          {error && <ErrorNote>{error}</ErrorNote>}
-        </td>
-      </tr>
-      <tr className="vela-subrow">
-        <td colSpan={5}>
-          {links.length > 0 && (
-            <div className="mb-2 divide-y divide-[color:var(--vela-outline-variant)]">
-              {links.map((link) =>
-                editingLink === link.id ? (
-                  <VariantForm
-                    key={link.id}
-                    mode="edit"
-                    nodeId={nodeId}
-                    inbounds={allInbounds}
-                    initial={link}
-                    onSaved={() => {
-                      setEditingLink(null);
-                      onChanged();
-                    }}
-                    onCancel={() => setEditingLink(null)}
-                  />
-                ) : (
-                  <div
-                    key={link.id}
-                    className="flex min-w-0 items-start justify-between gap-4 py-3"
+      ) : inbounds.length === 0 ? (
+        <div className="card">
+          <EmptyState icon="link" title="No inbounds" body="The saved config declares no inbounds." />
+        </div>
+      ) : (
+        inbounds.map((inbound) => {
+          const inboundLinks = links.filter((link) => link.inbound_id === inbound.id);
+          return (
+            <div className="card" key={inbound.id}>
+              <div className="card-head">
+                <span className="title mono" style={{ fontSize: 12.5 }}>
+                  {inbound.tag}
+                </span>
+                <span className="pill pill-plain">{`${inbound.protocol || "?"}/${inbound.network || "?"}`}</span>
+                {inbound.security === "reality" && (
+                  <span className="pill pill-outline">
+                    <Icon name="shield" className="ic" />
+                    REALITY
+                  </span>
+                )}
+                <div className="end">
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    type="button"
+                    onClick={() => setVariant({ mode: "create", inboundId: inbound.id })}
                   >
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="vela-mono vela-muted">{link.id}</span>
-                      <span className="vela-title-small">{link.label}</span>
-                      <span className="vela-body-small vela-muted">
-                        {JSON.stringify(link.overrides)}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        className="vela-btn vela-btn--text vela-btn--sm"
-                        onClick={() => setEditingLink(link.id)}
-                      >
-                        Edit
-                      </button>
-                      <ConfirmButton
-                        className="vela-btn vela-btn--text vela-btn--sm vela-btn--danger"
-                        message={`Delete variant "${link.id}"? Links for it disappear.`}
-                        onConfirm={() => {
-                          void deleteInboundLink(nodeId, link.id).then((result) => {
-                            if (!result.error) {
-                              onChanged();
-                            }
-                          });
-                        }}
-                      >
-                        Delete
-                      </ConfirmButton>
-                    </div>
-                  </div>
-                ),
-              )}
+                    <Icon name="plus" />
+                    Add variant
+                  </button>
+                </div>
+              </div>
+              <div className="scroll-x">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 120 }}>View</th>
+                      <th>Label &amp; overrides</th>
+                      <th>Created</th>
+                      <th className="ta-r">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>
+                        <span className="pill pill-outline">default</span>
+                      </td>
+                      <td>
+                        <span className="small muted">The inbound's URI as rendered by the plane.</span>
+                      </td>
+                      <td className="cell-mono">—</td>
+                      <td className="ta-r">
+                        <span className="dim small-2">always available</span>
+                      </td>
+                    </tr>
+                    {inboundLinks.map((link) => (
+                      <tr key={link.id}>
+                        <td>
+                          <span className="pill pill-plain mono" style={{ fontSize: 12 }}>
+                            {link.id}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="cell-main">{link.label}</div>
+                          <div className="row wrap mt-4" style={{ gap: 5 }}>
+                            {Object.entries(link.overrides).map(([key, value]) => (
+                              <span className="reg-chip" key={key} style={{ padding: "3px 8px" }}>
+                                <span className="tag" style={{ fontSize: 12 }}>
+                                  {key}
+                                </span>
+                                <span className="meta" style={{ fontSize: 12 }}>
+                                  {String(value)}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="cell-mono">{fmtTimestamp(link.created_at)}</td>
+                        <td className="ta-r">
+                          <div className="row" style={{ justifyContent: "flex-end", gap: 4 }}>
+                            <button
+                              type="button"
+                              className="copybtn"
+                              aria-label={`Edit variant ${link.id}`}
+                              onClick={() => setVariant({ mode: "edit", initial: link })}
+                            >
+                              <Icon name="edit" />
+                            </button>
+                            <button
+                              type="button"
+                              className="copybtn"
+                              style={{ color: "var(--danger-fg)" }}
+                              aria-label={`Delete variant ${link.id}`}
+                              onClick={() => {
+                                void deleteInboundLink(nodeId, link.id).then((result) => {
+                                  if (result.error) {
+                                    toast("bad", "Variant not deleted", result.error);
+                                    return;
+                                  }
+                                  toast("ok", "Variant deleted");
+                                  void afterMutation();
+                                });
+                              }}
+                            >
+                              <Icon name="trash" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {inboundLinks.length === 0 && (
+                      <tr>
+                        <td colSpan={4}>
+                          <div className="small-2 muted" style={{ padding: "6px 0" }}>
+                            No variants. Clients use the default URI.
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          )}
-          {creating ? (
-            <VariantForm
-              mode="create"
-              nodeId={nodeId}
-              inbounds={allInbounds}
-              initialInboundId={inbound.id}
-              onSaved={() => {
-                setCreating(false);
-                onChanged();
-              }}
-              onCancel={() => setCreating(false)}
-            />
-          ) : (
-            <button
-              type="button"
-              className="vela-btn vela-btn--text vela-btn--sm"
-              style={{ paddingLeft: 0 }}
-              onClick={() => setCreating(true)}
-            >
-              <Icon name="plus" />
-              Add variant
-            </button>
-          )}
-        </td>
-      </tr>
-    </>
+          );
+        })
+      )}
+
+      {variant && (
+        <VariantDialog
+          nodeId={nodeId}
+          mode={variant.mode}
+          initial={variant.initial}
+          initialInboundId={variant.inboundId}
+          inbounds={inbounds ?? []}
+          onClose={() => setVariant(null)}
+          onSaved={async () => {
+            setVariant(null);
+            toast("ok", variant.mode === "create" ? "Variant added" : "Variant updated");
+            await afterMutation();
+          }}
+        />
+      )}
+    </div>
   );
 }
 
 /**
- * One registered outbound: name, tag, kind, and the edit/delete actions.
- *
- * WHY a free-text tag: the tag must match the authored config; the server
- * validates it against the document and refuses a tag another row holds.
+ * The create/edit dialog for one link variant. Overrides are edited as
+ * key rows over the accepted key set, not free JSON — the plane rejects
+ * anything else anyway.
  */
-function OutboundRow({
-  endpoint,
-  onSave,
-  onDelete,
-}: {
-  endpoint: OutboundOut;
-  onSave: (body: { tag?: string; label?: string }) => Promise<string | null>;
-  onDelete: () => Promise<string | null>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [label, setLabel] = useState(endpoint.label);
-  const [tag, setTag] = useState(endpoint.tag);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    const message = await onSave({ label: label.trim(), tag: tag.trim() });
-    setBusy(false);
-    if (message) {
-      setError(message);
-      return;
-    }
-    setEditing(false);
-  };
-
-  return (
-    <tr>
-      <td className="vela-table__first">
-        {editing ? (
-          <input
-            className={inputClass}
-            style={{ minWidth: 140 }}
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            aria-label="Outbound name"
-          />
-        ) : (
-          <div className="vela-stack">
-            <span className="vela-title-small">{endpoint.label}</span>
-            <span className="vela-mono vela-muted">{endpoint.id}</span>
-          </div>
-        )}
-      </td>
-      <td className="vela-cell--mono">
-        {editing ? (
-          <input
-            className={`${inputClass} vela-field__input--mono`}
-            style={{ minWidth: 120 }}
-            value={tag}
-            onChange={(event) => setTag(event.target.value)}
-            aria-label="Outbound tag"
-          />
-        ) : (
-          endpoint.tag
-        )}
-      </td>
-      <td>
-        {endpoint.kind === "block" ? (
-          <Badge tone="idle">not assignable</Badge>
-        ) : (
-          <Badge tone="ok">{endpoint.kind}</Badge>
-        )}
-      </td>
-      <td className="vela-cell--actions">
-        <div className="flex flex-wrap items-center justify-end gap-1">
-          {editing ? (
-            <>
-              <button
-                type="button"
-                className="vela-btn vela-btn--filled vela-btn--sm"
-                disabled={busy}
-                onClick={() => void save()}
-              >
-                {busy ? "Saving…" : "Save"}
-              </button>
-              <button
-                type="button"
-                className="vela-btn vela-btn--text vela-btn--sm"
-                onClick={() => {
-                  setLabel(endpoint.label);
-                  setTag(endpoint.tag);
-                  setError(null);
-                  setEditing(false);
-                }}
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="vela-btn vela-btn--text vela-btn--sm"
-                onClick={() => setEditing(true)}
-              >
-                Edit
-              </button>
-              <ConfirmButton
-                className="vela-btn vela-btn--text vela-btn--sm vela-btn--danger"
-                message={`Delete "${endpoint.id}" from the registry? Only possible when the config no longer declares it and nothing references it.`}
-                onConfirm={() => {
-                  void onDelete().then((message) => {
-                    if (message) {
-                      setError(message);
-                    }
-                  });
-                }}
-              >
-                Delete
-              </ConfirmButton>
-            </>
-          )}
-        </div>
-        {error && <ErrorNote>{error}</ErrorNote>}
-      </td>
-    </tr>
-  );
-}
-
-/** The create/edit form for one link variant; overrides are edited as JSON. */
-function VariantForm({
-  mode,
+function VariantDialog({
   nodeId,
+  mode,
   inbounds,
   initial,
   initialInboundId,
+  onClose,
   onSaved,
-  onCancel,
 }: {
-  mode: "create" | "edit";
   nodeId: string;
+  mode: "create" | "edit";
   inbounds: InboundOut[];
   initial?: InboundLinkOut;
   initialInboundId?: string;
-  onSaved: () => void;
-  onCancel: () => void;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
 }) {
   const [id, setId] = useState(initial?.id ?? "");
-  const [inboundId, setInboundId] = useState(
-    initial?.inbound_id ?? initialInboundId ?? inbounds[0]?.id ?? "",
-  );
+  const [inboundId, setInboundId] = useState(initial?.inbound_id ?? initialInboundId ?? inbounds[0]?.id ?? "");
   const [label, setLabel] = useState(initial?.label ?? "");
-  const [overridesText, setOverridesText] = useState(
-    JSON.stringify(initial?.overrides ?? {}, null, 2),
+  const [rows, setRows] = useState<Array<{ key: string; value: string }>>(
+    Object.entries(initial?.overrides ?? {}).map(([key, value]) => ({ key, value: String(value) })),
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const attached = inbounds.find((inbound) => inbound.id === inboundId);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    let overrides: unknown;
-    try {
-      overrides = JSON.parse(overridesText || "{}");
-    } catch {
-      setError("Overrides must be valid JSON.");
-      return;
+  const submit = async () => {
+    const overrides: Record<string, string | number> = {};
+    for (const row of rows) {
+      if (row.value.trim() === "") continue;
+      const numeric = Number(row.value);
+      overrides[row.key] = Number.isFinite(numeric) && row.value.trim() !== "" ? numeric : row.value.trim();
     }
-    if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) {
-      setError("Overrides must be a JSON object.");
+    if (!id.trim() && mode === "create") {
+      setError("Enter a variant id");
       return;
     }
     const body: Omit<InboundLinkIn, "id"> = {
       inbound_id: inboundId,
       label: label.trim(),
-      overrides: overrides as Record<string, string | number>,
+      overrides,
     };
     setBusy(true);
     setError(null);
@@ -632,84 +310,125 @@ function VariantForm({
       setError(result.error);
       return;
     }
-    onSaved();
+    await onSaved();
   };
 
   return (
-    <form onSubmit={submit} className="vela-card vela-card--tonal mt-4">
-      <div className="vela-card__head">
-        <h3 className="vela-card__title">
-          {mode === "create" ? "New variant" : `Edit ${initial?.id}`}
-        </h3>
-        <span className="vela-card__meta">Attached to {attached?.label ?? "—"}</span>
-      </div>
-      <div className="vela-card__body">
-        {error && (
-          <div className="mb-4">
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="ID" hint="Lowercase letters, digits, hyphens.">
+    <Modal
+      title={mode === "create" ? "Add variant" : `Edit ${initial?.id}`}
+      description="Overrides change what clients dial."
+      width={560}
+      onClose={onClose}
+      footer={
+        <>
+          <span className="spacer" />
+          <button className="btn btn-secondary" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void submit()}>
+            {busy ? "Saving…" : mode === "create" ? "Add variant" : "Save changes"}
+          </button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <div className="form-cols">
+          <Field label="Variant id" htmlFor="vr-id" error={error ?? undefined}>
             <input
-              className={inputClass}
-              placeholder=" "
+              id="vr-id"
+              className={`input input-mono${error ? " is-invalid" : ""}`}
               value={id}
-              onChange={(event) => setId(event.target.value)}
+              placeholder="cdn"
+              spellCheck={false}
               disabled={mode === "edit"}
+              onChange={(event) => setId(event.target.value)}
             />
+            <span className="help">Lowercase letters, digits and hyphens. Permanent.</span>
           </Field>
-          <Field label="Inbound">
+          <Field label="Inbound" htmlFor="vr-inbound">
             <select
-              className={selectClass}
+              id="vr-inbound"
+              className="select"
               value={inboundId}
+              disabled={mode === "edit"}
               onChange={(event) => setInboundId(event.target.value)}
             >
               {inbounds.map((inbound) => (
                 <option key={inbound.id} value={inbound.id}>
-                  {inbound.label} ({inbound.tag})
+                  {inbound.tag}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Name" hint="Shown in share links for this variant.">
-            <input
-              className={inputClass}
-              placeholder=" "
-              value={label}
-              onChange={(event) => setLabel(event.target.value)}
-            />
-          </Field>
-          <div className="md:col-span-2">
-            <Field label="Overrides (JSON object)" hint="address, port, sni, host, path, …">
-              <textarea
-                className={`${inputClass} vela-field__textarea vela-field__input--mono`}
-                placeholder=" "
-                style={{ minHeight: 96 }}
-                value={overridesText}
-                onChange={(event) => setOverridesText(event.target.value)}
-                spellCheck={false}
-              />
-            </Field>
-          </div>
         </div>
+        <Field label="Label" htmlFor="vr-label">
+          <input
+            id="vr-label"
+            className="input"
+            value={label}
+            placeholder="CDN front"
+            onChange={(event) => setLabel(event.target.value)}
+          />
+          <span className="help">
+            Used as <span className="mono">{"{link}"}</span> in naming templates.
+          </span>
+        </Field>
+        <Field label="Overrides">
+          <div className="stack-6">
+            {rows.map((row, index) => (
+              <div className="row" style={{ gap: 8 }} key={index}>
+                <select
+                  className="select"
+                  style={{ maxWidth: 170 }}
+                  value={row.key}
+                  onChange={(event) =>
+                    setRows(rows.map((r, i) => (i === index ? { ...r, key: event.target.value } : r)))
+                  }
+                  aria-label="Override key"
+                >
+                  {OVERRIDE_KEYS.map((key) => (
+                    <option key={key} value={key}>
+                      {key}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="input input-mono"
+                  style={{ flex: 1 }}
+                  value={row.value}
+                  placeholder="value"
+                  spellCheck={false}
+                  onChange={(event) =>
+                    setRows(rows.map((r, i) => (i === index ? { ...r, value: event.target.value } : r)))
+                  }
+                  aria-label="Override value"
+                />
+                <button
+                  type="button"
+                  className="btn-icon"
+                  aria-label="Remove override"
+                  onClick={() => setRows(rows.filter((_, i) => i !== index))}
+                >
+                  <Icon name="x" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="row mt-8">
+            <button
+              className="btn btn-secondary btn-sm"
+              type="button"
+              onClick={() => setRows([...rows, { key: OVERRIDE_KEYS[0], value: "" }])}
+            >
+              <Icon name="plus" />
+              Add override
+            </button>
+            <span className="help" style={{ alignSelf: "center" }}>
+              {OVERRIDE_KEYS.join(" · ")}
+            </span>
+          </div>
+        </Field>
       </div>
-      <div className="vela-card__foot">
-        <button
-          type="button"
-          className="vela-btn vela-btn--text vela-btn--sm"
-          onClick={onCancel}
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          className="vela-btn vela-btn--filled vela-btn--sm"
-          disabled={busy}
-        >
-          {busy ? "Saving…" : mode === "create" ? "Create" : "Save"}
-        </button>
-      </div>
-    </form>
+    </Modal>
   );
 }

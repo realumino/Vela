@@ -1,27 +1,39 @@
 /**
- * A labelled form field with an optional inline hint.
+ * A labelled form field with optional hint and error, in the design's
+ * label-above-control shape.
  *
- * WHY the floating label: this is the design's outlined M3 field — the
- * control is 56px tall and the label sits on the border once the control
- * is focused or filled. Callers therefore put `placeholder=" "` on the
- * control so the empty state is detectable in CSS.
+ * WHY label is a sibling and not a wrapper: the design puts the label
+ * above the control; pass `htmlFor` and an `id` on the control to keep
+ * them associated.
  */
 import type { ReactNode } from "react";
+
+import Icon from "./icons";
 
 export default function Field({
   label,
   hint,
+  error,
+  htmlFor,
   children,
 }: {
-  label: string;
-  hint?: string;
+  label: ReactNode;
+  hint?: ReactNode;
+  error?: string;
+  htmlFor?: string;
   children: ReactNode;
 }) {
   return (
-    <label className="vela-field">
+    <div className="field">
+      <label htmlFor={htmlFor}>{label}</label>
       {children}
-      <span className="vela-field__label">{label}</span>
-      {hint && <span className="vela-field__support">{hint}</span>}
-    </label>
+      {hint && <span className="help">{hint}</span>}
+      {error && (
+        <span className="err">
+          <Icon name="alert" />
+          {error}
+        </span>
+      )}
+    </div>
   );
 }

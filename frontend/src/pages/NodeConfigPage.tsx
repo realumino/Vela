@@ -1,45 +1,46 @@
 /**
- * Authored vs rendered config for one node, with prebuilt documents.
+ * The node configuration tab: the authored JSON editor, the rendered
+ * runtime view, the endpoint registry, and the preset rail.
  *
- * WHY the editor starts from the authored document: a preset is a merge into
- * what the node already has, and an editor that starts blank would make the
- * admin paste the document first. The read-only pane keeps the saved
- * version visible while the editor holds the draft.
+ * WHY the editor starts from the authored document: a preset is a merge
+ * into what the node already has, and an editor that starts blank would
+ * make the admin paste the document first. The runtime pane shows what
+ * the plane actually renders from the saved version.
  *
  * WHY the base skeleton and the presets come from the API: the REALITY
  * fragment, the geo-block rules, and the WARP registration are one
- * implementation on the plane (tested there and reused by scripts), and the
- * dialog only collects the fields the server describes.
+ * implementation on the plane (tested there and reused by scripts), and
+ * the dialog only collects the fields the server describes.
  *
- * WHY maintenance and node state live in this tab's rail: they are facts
- * about the document the node is running, and the design keeps the header
- * strip to identity and liveness.
+ * WHY the registry lives here: after renaming a tag in the JSON, its row
+ * must be rebound to keep user access, REALITY keys and link variants
+ * attached — the registry is where that rebinding happens.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router";
-import type { FormEvent } from "react";
 
 import {
   getNodeConfig,
+  getNodeInbounds,
+  getNodeOutbounds,
   getNodePresets,
   getNodeRuntime,
   putNodeConfig,
-  updateNodeGeodata,
+  updateNodeInbound,
+  updateNodeOutbound,
 } from "../api";
-import Badge from "../components/Badge";
-import ConfirmButton from "../components/ConfirmButton";
+import ConfirmDialog from "../components/ConfirmDialog";
+import EmptyState from "../components/EmptyState";
 import ErrorNote from "../components/ErrorNote";
-import HashChip from "../components/HashChip";
+import Field from "../components/Field";
 import Icon from "../components/icons";
+import Modal from "../components/Modal";
 import PresetDialog from "../components/PresetDialog";
-import { relativeTime, shortHash } from "../lib/format";
-import type { NodeRuntimeOut, PresetCatalogOut } from "../types";
+import { shortHash } from "../lib/format";
+import { toast } from "../lib/toast";
+import { usePageTitle } from "../lib/usePageTitle";
+import type { InboundOut, NodeRuntimeOut, OutboundOut, PresetCatalogOut } from "../types";
 import type { NodeOutletContext } from "./NodeLayout";
-
-interface Notice {
-  ok: boolean;
-  text: string;
-}
 
 /** WHAT: the editor's document, or null for "start from the base skeleton". */
 function parseEditor(text: string): {
@@ -61,17 +62,22 @@ function parseEditor(text: string): {
 }
 
 export default function NodeConfigPage() {
-  const { nodeId, reload, node, sync } = useOutletContext<NodeOutletContext>();
+  const { nodeId, reload, node } = useOutletContext<NodeOutletContext>();
+  usePageTitle(`${node.label} · configuration`);
   const [authored, setAuthored] = useState<unknown>(undefined);
-  const [runtime, setRuntime] = useState<NodeRuntimeOut | null | undefined>(
-    undefined,
-  );
+  const [runtime, setRuntime] = useState<NodeRuntimeOut | null | undefined>(undefined);
   const [catalog, setCatalog] = useState<PresetCatalogOut | null>(null);
+  const [inbounds, setInbounds] = useState<InboundOut[]>([]);
+  const [outbounds, setOutbounds] = useState<OutboundOut[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [savedText, setSavedText] = useState("");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"authored" | "runtime">("authored");
   const [presetOpen, setPresetOpen] = useState<string | null>(null);
+  const [baseOpen, setBaseOpen] = useState(false);
+  const [renaming, setRenaming] = useState<{ kind: "inbound" | "outbound"; endpoint: InboundOut | OutboundOut } | null>(null);
 
   const load = useCallback(async () => {
     const [authoredResult, runtimeResult, presetResult] = await Promise.all([
@@ -94,38 +100,51 @@ export default function NodeConfigPage() {
     setError(null);
     const document = authoredResult.data ?? null;
     setAuthored(document);
-    setText(document === null ? "" : JSON.stringify(document, null, 2));
+    const pretty = document === null ? "" : JSON.stringify(document, null, 2);
+    setText(pretty);
+    setSavedText(pretty);
+    setSaveError(null);
     setRuntime(runtimeResult.data ?? null);
     setCatalog(presetResult.data);
+    if (document !== null) {
+      const [inboundResult, outboundResult] = await Promise.all([
+        getNodeInbounds(nodeId),
+        getNodeOutbounds(nodeId),
+      ]);
+      setInbounds(inboundResult.data ?? []);
+      setOutbounds(outboundResult.data ?? []);
+    } else {
+      setInbounds([]);
+      setOutbounds([]);
+    }
   }, [nodeId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const dirty = text !== savedText;
+
+  const save = async () => {
     const parsed = parseEditor(text);
     if (parsed.error !== null) {
-      setNotice({ ok: false, text: parsed.error });
+      setSaveError(parsed.error);
       return;
     }
     if (parsed.config === null) {
-      setNotice({ ok: false, text: "Nothing to save — the document is empty." });
+      setSaveError("Nothing to save — the document is empty.");
       return;
     }
     setBusy(true);
-    setNotice(null);
+    setSaveError(null);
     const result = await putNodeConfig(nodeId, parsed.config);
     setBusy(false);
     if (result.error) {
-      setNotice({ ok: false, text: `Save failed: ${result.error}` });
+      setSaveError(result.error);
+      toast("bad", "The plane rejected this document", "The last saved config stays in effect");
       return;
     }
-    setNotice({
-      ok: true,
-      text: "Saved — the node applies it on its next heartbeat.",
-    });
+    toast("ok", "Config saved", "The node applies it on its next heartbeat");
     await load();
     await reload();
   };
@@ -133,255 +152,246 @@ export default function NodeConfigPage() {
   /** WHAT: fill the editor with one document (base skeleton or preset). */
   const fill = (document: Record<string, unknown>, message: string) => {
     setText(JSON.stringify(document, null, 2));
-    setNotice({ ok: true, text: message });
+    toast("info", message, "Merge presets, then press Save config");
   };
 
   const openPreset = (presetId: string) => {
     const parsed = parseEditor(text);
     if (parsed.error !== null) {
-      setNotice({ ok: false, text: parsed.error });
+      setSaveError(parsed.error);
       return;
     }
     setPresetOpen(presetId);
   };
 
-  const activePreset =
-    catalog?.presets.find((preset) => preset.id === presetOpen) ?? null;
+  const activePreset = catalog?.presets.find((preset) => preset.id === presetOpen) ?? null;
+  const hasConfig = authored !== null && authored !== undefined;
 
   return (
-    <>
-      <div className="nodec-grid">
-        <div className="nodec-main">
-          {error && <ErrorNote>{error}</ErrorNote>}
+    <div className="split node-config-layout">
+      <div className="stack">
+        {error && <ErrorNote>{error}</ErrorNote>}
 
-          <form onSubmit={save} className="vela-card">
-            <div className="vela-card__head">
-              <h2 className="vela-card__title">Config document</h2>
-              <span className="vela-card__meta">
-                Local tags only — a qualified name is rejected, not rewritten.
-              </span>
+        {authored === undefined ? (
+          <div className="card">
+            <div className="card-body" style={{ padding: "14px 18px 18px" }}>
+              <div className="skel skel-row" />
+              <div className="skel skel-row" />
             </div>
-            <div className="vela-card__body">
-              <div className="vela-field vela-field--filled nodec-field">
-                <textarea
-                  className="vela-field__input vela-field__textarea vela-field__input--mono nodec-editor"
-                  id="config-json"
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  spellCheck={false}
-                  aria-label="Config JSON"
-                />
-              </div>
-              <p className="nodec-support">
-                The authored document: inbounds, outbounds and routing. The
-                plane adds clients, keys and per-user rules when it renders.
-              </p>
-              {notice ? (
-                <div
-                  className={`vela-banner vela-banner--${notice.ok ? "success" : "error"} mt-3`}
-                >
-                  <Icon name={notice.ok ? "check" : "alert-triangle"} />
-                  <span>{notice.text}</span>
-                </div>
-              ) : authored === null ? (
-                <p className="nodec-support">
-                  This node has no config yet — start from the base config, add a
-                  preset, then save.
-                </p>
-              ) : null}
-            </div>
-            <div className="vela-card__foot nodec-editorfoot">
-              <button
-                type="button"
-                className="vela-btn vela-btn--text"
-                onClick={() => {
-                  const document = authored ?? null;
-                  setText(document === null ? "" : JSON.stringify(document, null, 2));
-                  setNotice({ ok: true, text: "Editor reloaded from the saved config." });
-                }}
-              >
-                Reload saved
-              </button>
-              {catalog && (
-                <ConfirmButton
-                  className="vela-btn vela-btn--outlined"
-                  message="Replace the editor's content with the base skeleton (one BLOCK blackhole outbound)? Nothing is saved until you press Save config."
-                  onConfirm={() =>
-                    fill(catalog.base, "Base skeleton loaded — add presets, then save.")
-                  }
-                >
-                  Base config
-                </ConfirmButton>
-              )}
-              <button
-                type="submit"
-                className="vela-btn vela-btn--filled"
-                disabled={busy || text.trim() === ""}
-              >
-                {busy ? "Saving…" : "Save config"}
-              </button>
-            </div>
-          </form>
-
-          <div className="nodec-pair">
-            <section className="vela-card">
-              <div className="vela-card__head">
-                <h2 className="vela-card__title">Authored config</h2>
-                <span className="vela-card__meta">saved document</span>
-              </div>
-              {authored === undefined ? (
-                <div className="vela-card__body">
-                  <span className="vela-body-small vela-muted">Loading…</span>
-                </div>
-              ) : authored === null ? (
-                <div className="vela-card__body">
-                  <span className="vela-body-small vela-muted">
-                    No config loaded yet.
-                  </span>
-                </div>
-              ) : (
-                <pre className="vela-code nodec-mini">
-                  {JSON.stringify(authored, null, 2)}
-                </pre>
-              )}
-            </section>
-            <section className="vela-card">
-              <div className="vela-card__head">
-                <h2 className="vela-card__title">Rendered config</h2>
-                {runtime && (
-                  <span className="vela-card__meta">
-                    {`hash ${shortHash(runtime.hash)} — what the node runs`}
-                  </span>
-                )}
-              </div>
-              {runtime === undefined ? (
-                <div className="vela-card__body">
-                  <span className="vela-body-small vela-muted">Loading…</span>
-                </div>
-              ) : runtime === null ? (
-                <div className="vela-card__body">
-                  <span className="vela-body-small vela-muted">
-                    Not renderable yet — no config, or the last render failed.
-                  </span>
-                </div>
-              ) : (
-                <pre className="vela-code nodec-mini">
-                  {JSON.stringify(runtime.config, null, 2)}
-                </pre>
-              )}
-            </section>
           </div>
-
-          {runtime && runtime.warnings.length > 0 && (
-            <div className="vela-banner vela-banner--warning">
-              <Icon name="alert-triangle" />
-              <span>
-                {runtime.warnings.map((warning) => (
-                  <span key={warning} className="vela-stack">
-                    {warning}
-                  </span>
-                ))}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <aside className="nodec-rail" aria-label="Node controls and state">
-          <section className="vela-card">
-            <div className="vela-card__head">
-              <h2 className="vela-card__title">Presets</h2>
-            </div>
-            <div className="vela-card__body vela-card__body--flush">
-              {catalog === null ? (
-                <div className="vela-card__body">
-                  <span className="vela-body-small vela-muted">
-                    Loading presets…
-                  </span>
-                </div>
-              ) : (
-                catalog.presets.map((preset) => (
-                  <div key={preset.id} className="vela-preset">
-                    <div className="vela-preset__text">
-                      <span className="vela-preset__name">{preset.label}</span>
-                      <span className="vela-preset__desc">{preset.summary}</span>
-                    </div>
+        ) : !hasConfig ? (
+          <>
+            <div className="card">
+              <EmptyState
+                icon="terminal"
+                title="No config yet"
+                body="Start from the base config (no inbounds, one BLOCK outbound, no routing rules), then merge a preset."
+                action={
+                  catalog && (
                     <button
+                      className="btn btn-primary"
                       type="button"
-                      className="vela-btn vela-btn--text vela-btn--sm nodec-presetbutton"
-                      onClick={() => openPreset(preset.id)}
+                      onClick={() => fill(catalog.base, "Base config in the editor")}
                     >
-                      Apply
+                      <Icon name="plus" />
+                      Write base config
+                    </button>
+                  )
+                }
+              />
+            </div>
+            <div className="note note-neutral">
+              <Icon name="info" />
+              <div className="body">The node tests a new config before applying it and keeps the running one if the test fails.</div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="row" style={{ gap: 10 }}>
+              <div className="seg" role="group" aria-label="Config view">
+                <button type="button" aria-pressed={view === "authored"} onClick={() => setView("authored")}>
+                  Authored
+                </button>
+                <button type="button" aria-pressed={view === "runtime"} onClick={() => setView("runtime")}>
+                  Rendered runtime
+                </button>
+              </div>
+              <span className="spacer" />
+              <button className="btn btn-ghost" type="button" onClick={() => setBaseOpen(true)}>
+                Base config…
+              </button>
+            </div>
+
+            {view === "authored" ? (
+              <>
+                <div className="card">
+                  <JsonEditor value={text} onChange={setText} />
+                  <div className="editor-foot">
+                    <Icon name="doc" />
+                    <span>{dirty ? "Unsaved changes" : "Authored config · JSON"}</span>
+                    <span className="spacer" />
+                    <button className="btn btn-sm" type="button" hidden={!dirty} onClick={() => setText(savedText)}>
+                      Discard
+                    </button>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      type="button"
+                      disabled={!dirty || busy}
+                      onClick={() => void save()}
+                    >
+                      {busy ? "Saving…" : "Save config"}
                     </button>
                   </div>
-                ))
-              )}
-            </div>
-            <p className="vela-card__note">
-              A preset merges a fragment into the editor&apos;s document; nothing
-              is saved until you press Save config.
-            </p>
-          </section>
+                </div>
+                {saveError && (
+                  <div className="note note-danger">
+                    <Icon name="alert" />
+                    <div className="body">
+                      <strong className="ttl">The plane rejected this document</strong>
+                      <div className="codeblock mt-8" style={{ maxHeight: 120 }}>
+                        <pre>{saveError}</pre>
+                      </div>
+                      <div className="mt-4" style={{ fontSize: 12, opacity: 0.85 }}>
+                        The last saved config stays in effect.
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="card">
+                <div className="card-head">
+                  <span className="title">Runtime config</span>
+                  <span className="sub">rendered from the saved config</span>
+                  <div className="end">
+                    <span className="hashchip">{runtime ? shortHash(runtime.hash) : "—"}</span>
+                  </div>
+                </div>
+                {runtime ? (
+                  <div style={{ padding: "0 18px 16px" }}>
+                    <div className="codeblock" style={{ maxHeight: 420 }}>
+                      <pre>{JSON.stringify(runtime.config, null, 2)}</pre>
+                    </div>
+                    <div className="note note-neutral mt-12">
+                      <Icon name="info" />
+                      <div className="body">
+                        Rendering adds to the authored config: qualified tags (
+                        <span className="mono">{`${node.id}-reality`}</span>), a VLESS client per user as{" "}
+                        <span className="mono">username@exit</span>, REALITY keys and routing rules for each user's exit.
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="card-body">
+                    <p className="small-2 muted">Not renderable yet — no config, or the last render failed.</p>
+                  </div>
+                )}
+              </div>
+            )}
 
-          <Maintenance nodeId={nodeId} sync={sync} onChanged={() => void reload()} />
+            <div className="card">
+              <div className="card-head">
+                <span className="title">Endpoint registry</span>
+                <span className="sub">inbounds and outbounds in the saved config</span>
+              </div>
+              <div className="card-body" style={{ display: "grid", gap: 16, paddingTop: 12 }}>
+                <div>
+                  <div className="eyebrow" style={{ marginBottom: 8 }}>
+                    Inbounds
+                  </div>
+                  <div className="reg">
+                    {inbounds.map((endpoint) => (
+                      <button
+                        key={endpoint.id}
+                        type="button"
+                        className="reg-chip editable"
+                        title="Rename or rebind"
+                        onClick={() => setRenaming({ kind: "inbound", endpoint })}
+                      >
+                        <span className="tag">{endpoint.tag}</span>
+                        <span className="meta">{`${endpoint.protocol}/${endpoint.network}`}</span>
+                        {endpoint.security === "reality" && <Icon name="shield" className="ic" />}
+                      </button>
+                    ))}
+                    {inbounds.length === 0 && <span className="small-2 muted">No inbounds in the saved config.</span>}
+                  </div>
+                </div>
+                <div>
+                  <div className="eyebrow" style={{ marginBottom: 8 }}>
+                    Outbounds
+                  </div>
+                  <div className="reg">
+                    {outbounds.map((endpoint) =>
+                      endpoint.kind === "block" ? (
+                        <span key={endpoint.id} className="reg-chip blocked" title="Blackhole route">
+                          <span className="tag">{endpoint.tag}</span>
+                          <span className="meta">blackhole · default route</span>
+                          <Icon name="lock" className="ic" />
+                        </span>
+                      ) : (
+                        <button
+                          key={endpoint.id}
+                          type="button"
+                          className="reg-chip editable"
+                          title="Rename or rebind"
+                          onClick={() => setRenaming({ kind: "outbound", endpoint })}
+                        >
+                          <span className="tag">{endpoint.tag}</span>
+                          <span className="meta">{endpoint.kind}</span>
+                        </button>
+                      ),
+                    )}
+                    {outbounds.length === 0 && <span className="small-2 muted">No outbounds in the saved config.</span>}
+                  </div>
+                </div>
+              </div>
+              <div className="card-foot">
+                After renaming a tag in the JSON, rebind its row here to keep user access, REALITY keys and link variants
+                attached.
+              </div>
+            </div>
+          </>
+        )}
+      </div>
 
-          <section className="vela-card">
-            <div className="vela-card__head">
-              <h2 className="vela-card__title">Node state</h2>
-            </div>
-            <div className="vela-card__body">
-              <dl className="vela-kv">
-                <div>
-                  <dt>Agent</dt>
-                  <dd>
-                    <span className="vela-mono">
-                      {sync?.agent_version ?? "—"}
-                    </span>
-                  </dd>
+      <div className="stack">
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 10 }}>
+            Presets
+          </div>
+          <div className="stack-8">
+            {catalog === null ? (
+              <div className="card">
+                <div className="card-body" style={{ padding: 14 }}>
+                  <span className="small-2 muted">Loading presets…</span>
                 </div>
-                <div>
-                  <dt>Applied hash</dt>
-                  <dd>
-                    <HashChip hash={sync?.applied_hash ?? null} label="applied" />
-                  </dd>
+              </div>
+            ) : (
+              catalog.presets.map((preset) => (
+                <div className="card" key={preset.id}>
+                  <div className="card-body" style={{ padding: "13px 14px" }}>
+                    <div className="row" style={{ alignItems: "flex-start" }}>
+                      <div className="grow">
+                        <div className="small" style={{ fontWeight: 600 }}>
+                          {preset.label}
+                        </div>
+                        <div className="muted mt-4" style={{ fontSize: 14, lineHeight: 1.5 }}>
+                          {preset.summary}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-12 row" style={{ justifyContent: "flex-end" }}>
+                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => openPreset(preset.id)}>
+                        Apply preset
+                        <Icon name="chev-r" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <dt>Desired hash</dt>
-                  <dd>
-                    <HashChip hash={sync?.desired_hash ?? null} label="desired" />
-                  </dd>
-                </div>
-                <div>
-                  <dt>nginx</dt>
-                  <dd>
-                    {sync?.nginx_ok === null || sync?.nginx_ok === undefined ? (
-                      <span className="vela-muted">—</span>
-                    ) : sync.nginx_ok === 1 ? (
-                      <Badge tone="ok">ok</Badge>
-                    ) : (
-                      <Badge tone="bad">failed</Badge>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Certificate</dt>
-                  <dd>{node.cert_environment}</dd>
-                </div>
-                <div>
-                  <dt>Last error</dt>
-                  <dd>
-                    {sync?.last_error ? (
-                      <span className="vela-body-small text-[var(--vela-state-error)]">
-                        {sync.last_error}
-                      </span>
-                    ) : (
-                      <span className="vela-muted">—</span>
-                    )}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          </section>
-        </aside>
+              ))
+            )}
+          </div>
+        </div>
       </div>
 
       {activePreset && catalog && (
@@ -392,102 +402,145 @@ export default function NodeConfigPage() {
           onClose={() => setPresetOpen(null)}
           onFill={(json) => {
             setText(json);
-            setNotice({
-              ok: true,
-              text: "Preset merged — review the document, then press Save config.",
-            });
+            toast("ok", "Merged into the editor", "Press Save config to apply");
           }}
         />
       )}
-    </>
+
+      {baseOpen && catalog && (
+        <ConfirmDialog
+          title="Reset to base config?"
+          body="Replaces the editor contents with the base config (no inbounds, one BLOCK outbound)."
+          confirmLabel="Reset editor"
+          onClose={() => setBaseOpen(false)}
+          onConfirm={() => {
+            setBaseOpen(false);
+            fill(catalog.base, "Base config in the editor");
+          }}
+        />
+      )}
+
+      {renaming && (
+        <RenameEndpointDialog
+          nodeId={nodeId}
+          kind={renaming.kind}
+          endpoint={renaming.endpoint}
+          onClose={() => setRenaming(null)}
+          onSaved={async () => {
+            setRenaming(null);
+            toast("ok", "Registry updated");
+            await load();
+          }}
+        />
+      )}
+    </div>
   );
 }
 
-/**
- * The node's maintenance control: refresh Geodata.
- *
- * WHY confirmation before the request: the action replaces files on a live
- * host and restarts Xray, so the button that records the request is the
- * operator's sign-off. The node still does the download and its own
- * rollback; the panel only shows what it reported. Xray itself belongs to
- * the node image — see the action list for what the node last reported.
- */
-function Maintenance({
+/** The design's code editor: line-number gutter plus a synced textarea. */
+function JsonEditor({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
+  const lines = value.split("\n").length;
+
+  return (
+    <div className="editor">
+      <div className="gutter" ref={gutterRef} aria-hidden="true">
+        {Array.from({ length: lines }, (_, index) => (
+          <div key={index}>{index + 1}</div>
+        ))}
+      </div>
+      <textarea
+        ref={taRef}
+        value={value}
+        spellCheck={false}
+        autoComplete="off"
+        aria-label="Authored config JSON"
+        onChange={(event) => onChange(event.target.value)}
+        onScroll={() => {
+          if (gutterRef.current && taRef.current) {
+            gutterRef.current.scrollTop = taRef.current.scrollTop;
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+/** Rename or rebind one registry row (PATCH on the inbound/outbound). */
+function RenameEndpointDialog({
   nodeId,
-  sync,
-  onChanged,
+  kind,
+  endpoint,
+  onClose,
+  onSaved,
 }: {
   nodeId: string;
-  sync: NodeOutletContext["sync"];
-  onChanged: () => void;
+  kind: "inbound" | "outbound";
+  endpoint: InboundOut | OutboundOut;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [tag, setTag] = useState(endpoint.tag);
+  const [label, setLabel] = useState(endpoint.label ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const run = async (request: () => Promise<{ error: string | null }>) => {
+  const save = async () => {
+    if (!tag.trim()) {
+      setError("Enter a tag");
+      return;
+    }
     setBusy(true);
-    setError(null);
-    const result = await request();
+    const body = { tag: tag.trim(), label: label.trim() };
+    const result =
+      kind === "inbound"
+        ? await updateNodeInbound(nodeId, endpoint.id, body)
+        : await updateNodeOutbound(nodeId, endpoint.id, body);
     setBusy(false);
     if (result.error) {
       setError(result.error);
       return;
     }
-    onChanged();
+    await onSaved();
   };
 
-  const actions = sync?.actions ?? [];
   return (
-    <section className="vela-card">
-      <div className="vela-card__head">
-        <h2 className="vela-card__title">Maintenance</h2>
+    <Modal
+      title="Rename or rebind"
+      width={470}
+      onClose={onClose}
+      footer={
+        <>
+          <span className="spacer" />
+          <button className="btn btn-secondary" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void save()}>
+            Save
+          </button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <Field label="Tag in the authored config" htmlFor="re-tag" error={error ?? undefined}>
+          <input
+            id="re-tag"
+            className={`input input-mono${error ? " is-invalid" : ""}`}
+            value={tag}
+            spellCheck={false}
+            onChange={(event) => setTag(event.target.value)}
+          />
+          <span className="help">The tag used in the authored config.</span>
+        </Field>
+        <Field label="Display label" htmlFor="re-label">
+          <input id="re-label" className="input" value={label} onChange={(event) => setLabel(event.target.value)} />
+          <span className="help">
+            Shown in lists and as <span className="mono">{kind === "inbound" ? "{inbound}" : "{outbound}"}</span> in naming
+            templates.
+          </span>
+        </Field>
       </div>
-      <div className="vela-card__body vela-card__body--flush">
-        <div className="vela-maintrow">
-          <div className="vela-maintrow__text">
-            <span className="vela-title-small">Geodata</span>
-            <span className="vela-mono nodec-maintvalue">
-              {sync?.geodata_version ?? "—"}
-            </span>
-          </div>
-          <ConfirmButton
-            className="vela-btn vela-btn--outlined vela-btn--sm"
-            disabled={busy}
-            message={`Ask ${nodeId} to download the latest GeoIP/GeoSite data? Xray restarts to load it, and the previous files are restored if it does not stay up.`}
-            onConfirm={() => void run(() => updateNodeGeodata(nodeId))}
-          >
-            Refresh geodata
-          </ConfirmButton>
-        </div>
-        {actions.map((action) => (
-          <div key={action.action} className="vela-maintrow">
-            <div className="vela-maintrow__text">
-              <span className="vela-mono">
-                {action.action}
-                {action.target && ` → ${action.target}`}
-              </span>
-              <span className="vela-body-small vela-muted">
-                {action.state === "pending"
-                  ? "next heartbeat"
-                  : relativeTime(action.finished_at)}
-              </span>
-              {action.state === "failed" && action.message && (
-                <span className="vela-body-small text-[var(--vela-state-error)]">
-                  {action.message}
-                </span>
-              )}
-            </div>
-            {action.state === "pending" && <Badge tone="warn">pending</Badge>}
-            {action.state === "ok" && <Badge tone="ok">ok</Badge>}
-            {action.state === "failed" && <Badge tone="bad">failed</Badge>}
-          </div>
-        ))}
-        {error && (
-          <div className="vela-card__body">
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
-      </div>
-    </section>
+    </Modal>
   );
 }

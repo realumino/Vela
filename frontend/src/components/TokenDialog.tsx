@@ -25,47 +25,87 @@ export default function TokenDialog({
 }) {
   return (
     <Modal
-      title={`Token for ${nodeId}`}
-      description="Shown once — the plane stores only its hash."
-      icon="key-round"
+      title={`Node token · ${nodeId}`}
+      description="The token is shown once. Copy it now."
+      width={780}
       onClose={onClose}
-      wide
       footer={
         <>
-          <CopyButton text={minted.token} label="Copy token only" />
-          <CopyButton text={minted.cloud_init} label="Copy cloud-init" />
-          <button
-            type="button"
-            className="vela-btn vela-btn--filled"
-            onClick={onClose}
-          >
+          <span className="spacer" />
+          <button type="button" className="btn btn-primary" onClick={onClose}>
             Done
           </button>
         </>
       }
     >
-      <div className="vela-banner vela-banner--warning" role="note">
-        <Icon name="alert-triangle" />
-        <span>
-          The plaintext exists only in this dialog. Either paste the cloud-init
-          as your provider&apos;s user-data, or run the enrollment container
-          yourself with the token.
+      <div className="note note-danger">
+        <Icon name="alert" />
+        <div className="body" style={{ fontSize: 12.5 }}>
+          Copy the token and the document before closing. Generating a token replaces the previous one; nodes enrolled with
+          it must enroll again.
+        </div>
+      </div>
+      <div className="field">
+        <div className="row">
+          <label>Token</label>
+          <span className="spacer" />
+          <CopyButton text={minted.token} />
+        </div>
+        <div className="codeblock">
+          <pre>{minted.token}</pre>
+        </div>
+      </div>
+      <div className="form-cols">
+        <div className="field">
+          <label>Image</label>
+          <div className="input input-mono" style={{ userSelect: "all" }}>
+            {minted.image}
+          </div>
+        </div>
+        <div className="field">
+          <label>Server binary</label>
+          <div className="input input-mono" style={{ userSelect: "all" }}>
+            {minted.binary}
+          </div>
+        </div>
+      </div>
+      <div className="field">
+        <div className="row">
+          <label>cloud-init document</label>
+          <span className="spacer" />
+          <CopyButton text={minted.cloud_init} label="Copy document" />
+        </div>
+        <div className="codeblock" style={{ maxHeight: 240 }}>
+          <pre>{minted.cloud_init}</pre>
+        </div>
+        <span className="help">
+          Contains the node id, plane URL and token. Provide it as user-data to a trusted host.
         </span>
       </div>
-      <div className="nodet-block">
-        <span className="vela-label-medium vela-muted">Token</span>
-        <code className="vela-uri">{minted.token}</code>
-      </div>
-      <div className="nodet-block">
-        <span className="vela-label-medium vela-muted">Cloud-init</span>
-        <p className="vela-body-small vela-muted">
-          One finished document for node{" "}
-          <code className="vela-mono">{nodeId}</code>: image{" "}
-          <code className="vela-mono">{minted.image}</code>, entrypoint{" "}
-          <code className="vela-mono">{minted.binary}</code>. It contains the
-          token, so treat it as a secret.
-        </p>
-        <pre className="vela-code">{minted.cloud_init}</pre>
+      <div className="card" style={{ boxShadow: "inset 0 0 0 1px var(--hairline)" }}>
+        <div className="card-body" style={{ padding: "12px 14px" }}>
+          <div className="steps">
+            <div className="step-row">
+              <span className="n">1</span>
+              <div className="t">
+                Alpine with cloud-init: provide the document as <strong>user-data</strong>. Open inbound TCP 80 / 443 and UDP
+                443. ssh is disabled after first boot.
+              </div>
+            </div>
+            <div className="step-row">
+              <span className="n">2</span>
+              <div className="t">
+                Any Docker host: run the enroll command from the document. The token is passed on stdin.
+              </div>
+            </div>
+            <div className="step-row">
+              <span className="n">3</span>
+              <div className="t">
+                Open the node's Overview and confirm it reports <strong>Health ok</strong>.
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </Modal>
   );

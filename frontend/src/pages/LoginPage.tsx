@@ -1,5 +1,5 @@
 /**
- * The sign-in gate: one admin key, one input.
+ * The sign-in gate: one admin key, one input, centred in the viewport.
  *
  * WHY the validation fetch does not go through api.ts's request(): the
  * request() helper attaches the STORED key and, on 401, clears it —
@@ -11,10 +11,13 @@ import type { FormEvent } from "react";
 
 import { checkAdminKey } from "../api";
 import { setAdminKey } from "../lib/auth";
-import ErrorNote from "../components/ErrorNote";
+import { usePageTitle } from "../lib/usePageTitle";
+import Field from "../components/Field";
 import Icon, { BrandMark } from "../components/icons";
+import ThemeToggle from "../components/ThemeToggle";
 
 export default function LoginPage({ onLogin }: { onLogin: () => void }) {
+  usePageTitle("Sign in");
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,145 +37,62 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
       setAdminKey(candidate);
       onLogin();
     } else {
-      setError("Admin key rejected — check the key and try again.");
+      setError("Incorrect admin key.");
     }
   }
 
   return (
-    <main className="signin-page">
-      <section className="signin-brand" aria-labelledby="signin-brand-name">
-        <div className="signin-brand__top">
-          <div className="signin-brand__lockup">
-            <span className="signin-mark" aria-hidden="true">
-              <BrandMark />
-            </span>
-            <span className="vela-title-large" id="signin-brand-name">
-              Vela
-            </span>
-          </div>
-          <span className="vela-badge vela-badge--outline signin-brand__badge">
-            Admin
-          </span>
-        </div>
-
-        <div className="signin-brand__body">
-          <div
-            className="signin-map"
-            role="img"
-            aria-label="Admin console modules around the control plane: nodes, certificates, users and admin keys."
-          >
-            <span className="signin-map__ring" aria-hidden="true" />
-            <span className="signin-map__sat signin-map__sat--top">
-              <span className="signin-map__tile" aria-hidden="true">
-                <Icon name="server" />
-              </span>
-              <span className="signin-map__label">Nodes</span>
-            </span>
-            <span className="signin-map__sat signin-map__sat--left">
-              <span className="signin-map__tile" aria-hidden="true">
-                <Icon name="shield-check" />
-              </span>
-              <span className="signin-map__label">Certificates</span>
-            </span>
-            <span className="signin-map__center" aria-hidden="true">
-              <BrandMark />
-              <span>Control plane</span>
-            </span>
-            <span className="signin-map__sat signin-map__sat--right">
-              <span className="signin-map__tile" aria-hidden="true">
-                <Icon name="users" />
-              </span>
-              <span className="signin-map__label">Users</span>
-            </span>
-            <span className="signin-map__sat signin-map__sat--bottom">
-              <span className="signin-map__tile" aria-hidden="true">
-                <Icon name="key-round" />
-              </span>
-              <span className="signin-map__label">Admin keys</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="signin-brand__foot">
-          <span className="vela-body-small">Admin API · v1</span>
-        </div>
-      </section>
-
-      <section className="signin-auth">
-        <div className="signin-auth__inner">
-          <article className="signin-card">
-            <div className="signin-card__head">
-              <span className="signin-card__mark" aria-hidden="true">
-                <BrandMark />
-              </span>
-              <span className="vela-label-medium signin-card__name">
-                Vela Admin
-              </span>
-            </div>
-
-            <h1 className="vela-headline-small signin-heading" id="signin-heading">
-              Sign in
-            </h1>
-
-            <form
-              className="signin-form"
-              onSubmit={submit}
-              aria-labelledby="signin-heading"
-            >
-              <div className="signin-field">
-                <label className="vela-field">
-                  <input
-                    className="vela-field__input"
-                    id="admin-key"
-                    name="admin-key"
-                    type={reveal ? "text" : "password"}
-                    value={key}
-                    onChange={(event) => setKey(event.target.value)}
-                    placeholder=" "
-                    autoFocus
-                    autoComplete="off"
-                    spellCheck="false"
-                    aria-label="Admin key"
-                  />
-                  <span className="vela-field__label">Admin key</span>
-                </label>
-                <span className="vela-field__trailing">
-                  <button
-                    type="button"
-                    className="vela-iconbtn vela-iconbtn--sm"
-                    aria-label={reveal ? "Hide admin key" : "Show admin key"}
-                    onClick={() => setReveal((current) => !current)}
-                  >
-                    <Icon name={reveal ? "eye" : "eye-off"} />
-                  </button>
-                </span>
-              </div>
-
-              {error && <ErrorNote>{error}</ErrorNote>}
-
+    <div className="login-wrap">
+      <ThemeToggle className="login-theme" />
+      <div className="login-card">
+        <BrandMark />
+        <h1>Vela</h1>
+        <p className="login-sub">Sign in with an admin key.</p>
+        <form onSubmit={submit} noValidate>
+          <Field label="Admin key" htmlFor="login-key" error={error ?? undefined}>
+            <div style={{ position: "relative" }}>
+              <input
+                id="login-key"
+                className={`input input-mono${error ? " is-invalid" : ""}`}
+                type={reveal ? "text" : "password"}
+                value={key}
+                onChange={(event) => setKey(event.target.value)}
+                placeholder="velak_······"
+                autoFocus
+                autoComplete="off"
+                spellCheck={false}
+                style={{ paddingRight: 36 }}
+              />
               <button
-                type="submit"
-                disabled={busy || key.trim() === ""}
-                className="vela-btn vela-btn--filled signin-submit"
+                type="button"
+                className="btn-icon"
+                style={{
+                  position: "absolute",
+                  right: 4,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  width: 28,
+                  height: 28,
+                }}
+                aria-label={reveal ? "Hide admin key" : "Show admin key"}
+                onClick={() => setReveal((current) => !current)}
               >
-                <span>{busy ? "Checking…" : "Sign in"}</span>
-                <Icon name="arrow-right" />
+                <Icon name={reveal ? "eye" : "eye-off"} />
               </button>
-            </form>
-
-            <hr className="vela-divider signin-divider" />
-            <p className="vela-body-small signin-hint">
-              The key is verified against{" "}
-              <code className="vela-mono">/api/admin/status</code> before it is
-              stored in this browser.
-            </p>
-          </article>
-
-          <footer className="vela-body-small vela-muted signin-auth__footer">
-            Admin API · v1
-          </footer>
+            </div>
+          </Field>
+          <button
+            type="submit"
+            disabled={busy || key.trim() === ""}
+            className="btn btn-primary btn-lg btn-block"
+          >
+            {busy ? "Checking…" : "Sign in"}
+          </button>
+        </form>
+        <div className="login-foot">
+          <p className="mono dim">key verified against /api/admin/status before it is stored</p>
         </div>
-      </section>
-    </main>
+      </div>
+    </div>
   );
 }

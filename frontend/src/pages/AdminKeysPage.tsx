@@ -2,40 +2,41 @@
  * The panel's admin keys: one row per identity that may open the control
  * plane.
  *
- * WHY its own page and not a card on Users: subscriber accounts and panel
- * credentials are different jobs even though both are "users" to the
+ * WHY its own destination and not a card on Users: subscriber accounts and
+ * panel credentials are different jobs even though both are "users" to the
  * operator. The list answers one question — which keys exist, and which
  * ones still work — and minting is a one-time plaintext handoff that must
  * not be buried under the fleet's user table.
  *
- * WHY Cancel goes back to Users: the page is reached from the Access nav
- * group beside Users, and a key is minted for a person or a CI runner whose
- * context is the user list.
+ * WHY minting is a two-stage dialog: stage one collects the label; stage
+ * two shows the plaintext exactly once, after the key exists. The stage
+ * switch happens in the open dialog so the key is never rendered before
+ * the operator has committed to creating it.
  */
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router";
 
 import { createAdminKey, disableAdminKey, listAdminKeys } from "../api";
-import AdminKeyDialog from "../components/AdminKeyDialog";
-import Badge from "../components/Badge";
-import ConfirmButton from "../components/ConfirmButton";
+import ConfirmDialog from "../components/ConfirmDialog";
+import CopyButton from "../components/CopyButton";
+import EmptyState from "../components/EmptyState";
 import ErrorNote from "../components/ErrorNote";
 import Field from "../components/Field";
 import Icon from "../components/icons";
 import Modal from "../components/Modal";
-import { inputClass } from "../components/styles";
+import { toast } from "../lib/toast";
+import { usePageTitle } from "../lib/usePageTitle";
 import { fmtTimestamp } from "../lib/format";
 import type { AdminKeyCreatedOut, AdminKeyOut } from "../types";
 
 export default function AdminKeysPage() {
-  const navigate = useNavigate();
+  usePageTitle("Admin keys");
   const [keys, setKeys] = useState<AdminKeyOut[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [minting, setMinting] = useState(false);
   const [label, setLabel] = useState("");
   const [minted, setMinted] = useState<AdminKeyCreatedOut | null>(null);
   const [busy, setBusy] = useState(false);
+  const [disabling, setDisabling] = useState<AdminKeyOut | null>(null);
 
   const load = useCallback(async () => {
     const result = await listAdminKeys();
@@ -51,200 +52,219 @@ export default function AdminKeysPage() {
     void load();
   }, [load]);
 
-  const create = async () => {
-    const value = label.trim();
-    if (!value) {
-      setNotice("Give the key a label first.");
-      return;
-    }
+  const mint = async () => {
     setBusy(true);
-    setNotice(null);
-    const result = await createAdminKey(value);
+    const result = await createAdminKey(label.trim() || "untitled");
     setBusy(false);
-    if (result.error) {
-      setNotice(`Mint failed: ${result.error}`);
+    if (result.error || !result.data) {
+      toast("bad", "Key not minted", result.error ?? undefined);
       return;
     }
-    setLabel("");
-    setCreating(false);
-    setMinted(result.data!);
+    setMinted(result.data);
     await load();
   };
 
   const disable = async (key: AdminKeyOut) => {
     const result = await disableAdminKey(key.id);
     if (result.error) {
-      setNotice(`Disable failed: ${result.error}`);
+      toast("bad", "Key not disabled", result.error);
       return;
     }
-    setNotice(`Key "${key.label}" disabled; its bearer is rejected immediately.`);
+    toast("ok", "Key disabled", "Scripts using it must switch to another key");
     await load();
   };
 
-  const active = (keys ?? []).filter((key) => key.disabled_at === null).length;
-  const disabled = (keys?.length ?? 0) - active;
-
   return (
-    <>
-      <div className="vela-pagehead">
-        <div className="vela-pagehead__text">
-          <h1 className="vela-pagehead__title">Admin keys</h1>
+    <div className="view">
+      <div className="page-head">
+        <div className="grow">
+          <h1 className="page-title">Admin keys</h1>
+          <p className="page-sub">Each key grants full access to the panel.</p>
         </div>
-        <div className="vela-pagehead__actions">
-          <button
-            type="button"
-            className="vela-btn vela-btn--text"
-            onClick={() => navigate("/users")}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="vela-btn vela-btn--filled"
-            aria-haspopup="dialog"
-            aria-expanded={creating}
-            onClick={() => {
-              setCreating(!creating);
-              setNotice(null);
-            }}
-          >
+        <div className="actions">
+          <button className="btn btn-primary" type="button" onClick={() => setMinting(true)}>
             <Icon name="plus" />
-            New key
+            Mint key
           </button>
         </div>
       </div>
 
-      <div className="page-body">
-        {error && <ErrorNote>{error}</ErrorNote>}
-        {notice && !creating && <ErrorNote>{notice}</ErrorNote>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-        <section className="vela-card overflow-hidden">
-          <div className="vela-card__head flex-wrap">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-3">
-              <h2 className="vela-card__title">Keys</h2>
-              <span className="vela-card__meta">
-                {keys === null
-                  ? "Loading…"
-                  : `${keys.length} ${keys.length === 1 ? "identity" : "identities"}`}
-              </span>
-            </div>
-            {keys !== null && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="ok">{active} active</Badge>
-                <Badge tone="idle">{disabled} disabled</Badge>
-              </div>
-            )}
-          </div>
-          {keys === null ? (
-            <div className="vela-card__body">
-              <span className="vela-body-medium vela-muted">Loading keys…</span>
-            </div>
-          ) : keys.length === 0 ? (
-            <div className="vela-card__body">
-              <span className="vela-body-medium vela-muted">
-                No keys yet — create the first one.
-              </span>
-            </div>
-          ) : (
-            <ul className="m-0 flex list-none flex-col divide-y divide-[color:var(--vela-outline-variant)] p-0">
-              {keys.map((key) => {
-                const retired = key.disabled_at !== null;
-                return (
-                  <li
-                    key={key.id}
-                    className="grid min-h-[72px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 max-[720px]:grid-cols-[40px_minmax(0,1fr)] max-[720px]:gap-y-2.5 max-[720px]:px-4"
-                  >
-                    <span
-                      className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--vela-surface-container-high)] text-[var(--vela-on-surface-variant)] [&_svg]:size-5"
-                      aria-hidden="true"
-                    >
-                      <Icon name="key-round" />
-                    </span>
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <h3 className="vela-title-medium m-0 max-w-full truncate">
-                          {key.label}
-                        </h3>
-                        <Badge tone={retired ? "idle" : "ok"}>
-                          {retired ? "disabled" : "active"}
-                        </Badge>
-                      </div>
-                      <p className="vela-body-small vela-muted m-0 truncate">
-                        Created {fmtTimestamp(key.created_at)}
-                        {retired &&
-                          ` · disabled ${fmtTimestamp(key.disabled_at)}`}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-4 max-[720px]:col-start-2 max-[720px]:justify-self-start">
-                      {retired ? (
-                        <span className="vela-body-small vela-muted whitespace-nowrap">
-                          —
-                        </span>
-                      ) : (
-                        <ConfirmButton
-                          className="vela-btn vela-btn--danger vela-btn--sm"
-                          ariaLabel={`Disable ${key.label}`}
-                          message={`Disable the admin key "${key.label}"? Anything signed in with it stops working immediately.`}
-                          onConfirm={() => void disable(key)}
-                        >
-                          Disable
-                        </ConfirmButton>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+      <div className="note note-warn" style={{ marginBottom: 16 }}>
+        <Icon name="alert" />
+        <div className="body">
+          <strong>Disabling the last active key locks you out of the panel.</strong> Recovery is{" "}
+          <span className="mono">node scripts/admin_key.mjs create</span>.
+        </div>
       </div>
 
-      {creating && (
+      <div className="card">
+        {keys === null ? (
+          <div style={{ padding: "14px 18px 18px" }}>
+            <div className="skel skel-row" />
+            <div className="skel skel-row" />
+          </div>
+        ) : keys.length === 0 ? (
+          <EmptyState
+            icon="key"
+            title="No keys yet"
+            body="Mint the first key; it is shown once."
+            action={
+              <button className="btn btn-primary" type="button" onClick={() => setMinting(true)}>
+                <Icon name="plus" />
+                Mint key
+              </button>
+            }
+          />
+        ) : (
+          <div className="scroll-x">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Key id</th>
+                  <th>Created</th>
+                  <th>State</th>
+                  <th className="ta-r">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {keys.map((key) => {
+                  const retired = key.disabled_at !== null;
+                  return (
+                    <tr key={key.id} style={retired ? { color: "var(--fg-3)" } : undefined}>
+                      <td>
+                        <span className="cell-main">{key.label}</span>
+                      </td>
+                      <td>
+                        <span className="cell-mono">{key.id}</span>
+                      </td>
+                      <td className="cell-mono">{fmtTimestamp(key.created_at)}</td>
+                      <td>
+                        {retired ? (
+                          <span className="pill pill-plain">disabled {key.disabled_at ? fmtTimestamp(key.disabled_at) : ""}</span>
+                        ) : (
+                          <span className="pill pill-ok">
+                            <span className="dot" />
+                            active
+                          </span>
+                        )}
+                      </td>
+                      <td className="ta-r">
+                        {!retired && (
+                          <button className="btn btn-secondary btn-sm" type="button" onClick={() => setDisabling(key)}>
+                            Disable
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {minting && (
         <Modal
-          title="New key"
-          icon="key-round"
-          onClose={() => setCreating(false)}
+          title={minted ? "Admin key minted" : "Mint admin key"}
+          description={minted ? "The key is shown once. Copy it now." : "Each key grants full access to the panel."}
+          width={470}
+          onClose={() => {
+            setMinting(false);
+            setMinted(null);
+            setLabel("");
+          }}
           footer={
             <>
-              <button
-                type="button"
-                className="vela-btn vela-btn--text"
-                onClick={() => setCreating(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="vela-btn vela-btn--filled"
-                disabled={busy || !label.trim()}
-                onClick={() => void create()}
-              >
-                {busy ? "Creating…" : "Create key"}
-              </button>
+              <span className="spacer" />
+              {minted ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setMinting(false);
+                    setMinted(null);
+                    setLabel("");
+                  }}
+                >
+                  Done
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="btn btn-secondary" onClick={() => setMinting(false)}>
+                    Close
+                  </button>
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void mint()}>
+                    Mint key
+                  </button>
+                </>
+              )}
             </>
           }
         >
-          {notice && <ErrorNote>{notice}</ErrorNote>}
-          <Field label="Label" hint="e.g. laptop or CI">
-            <input
-              className={inputClass}
-              value={label}
-              maxLength={100}
-              autoFocus
-              placeholder=" "
-              aria-label="New admin key label"
-              onChange={(event) => setLabel(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") void create();
-              }}
-            />
-          </Field>
+          {minted ? (
+            <>
+              <div className="note note-danger">
+                <Icon name="alert" />
+                <div className="body" style={{ fontSize: 12.5 }}>
+                  Copy the key now. It is shown once.
+                </div>
+              </div>
+              <div className="field">
+                <div className="row">
+                  <label>Token</label>
+                  <span className="spacer" />
+                  <CopyButton text={minted.token} />
+                </div>
+                <div className="codeblock">
+                  <pre>{minted.token}</pre>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <Field label="Label" htmlFor="mk-label">
+                <input
+                  id="mk-label"
+                  className="input"
+                  placeholder="operator-2027-01"
+                  value={label}
+                  autoFocus
+                  onChange={(event) => setLabel(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void mint();
+                  }}
+                />
+                <span className="help">A display name.</span>
+              </Field>
+              <div className="note note-warn">
+                <Icon name="alert" />
+                <div className="body" style={{ fontSize: 12.5 }}>
+                  Each key grants full access to the panel.
+                </div>
+              </div>
+            </>
+          )}
         </Modal>
       )}
 
-      {minted && (
-        <AdminKeyDialog minted={minted} onClose={() => setMinted(null)} />
+      {disabling && (
+        <ConfirmDialog
+          title={`Disable "${disabling.label}"?`}
+          body="The key stops working immediately. Scripts using it must switch to another key. Disabling the last active key locks you out of the panel."
+          confirmLabel="Disable key"
+          danger
+          onClose={() => setDisabling(null)}
+          onConfirm={() => {
+            const key = disabling;
+            setDisabling(null);
+            void disable(key);
+          }}
+        />
       )}
-    </>
+    </div>
   );
 }

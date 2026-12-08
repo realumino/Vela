@@ -28,11 +28,7 @@ export default function CopyButton({
   };
 
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className="vela-btn vela-btn--text vela-btn--sm"
-    >
+    <button type="button" onClick={copy} className="copybtn">
       <Icon name="copy" />
       {copied ? "Copied" : label}
     </button>

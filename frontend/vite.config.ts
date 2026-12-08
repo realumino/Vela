@@ -26,7 +26,6 @@ import { copyFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
 
@@ -48,7 +47,7 @@ function spaFallback(): Plugin {
 
 export default defineConfig({
   base: "/admin/",
-  plugins: [react(), tailwindcss(), spaFallback()],
+  plugins: [react(), spaFallback()],
   build: {
     outDir: "dist/admin",
   },
