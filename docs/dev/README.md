@@ -5,6 +5,8 @@
   invariants.
 - [`development.md`](development.md) — local loop, tests, schema and protocol
   changes, coding conventions.
+- [`frontend.md`](frontend.md) — the admin SPA design contract: tokens,
+  primitives, copy style, and how design changes are reviewed.
 - [`releasing.md`](releasing.md) — plane deploys, server releases, rollback,
   the R2-to-D1 artifact backfill.
 
