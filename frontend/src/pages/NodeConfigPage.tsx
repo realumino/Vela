@@ -227,7 +227,7 @@ export default function NodeConfigPage() {
                 <div className="card">
                   <JsonEditor value={text} onChange={setText} />
                   <div className="editor-foot">
-                    <Icon name="doc" />
+                    <Icon name="doc" style={{ width: 13, height: 13, color: "var(--fg-4)" }} />
                     <span>{dirty ? "Unsaved changes" : "Authored config · JSON"}</span>
                     <span className="spacer" />
                     <button className="btn btn-sm" type="button" hidden={!dirty} onClick={() => setText(savedText)}>

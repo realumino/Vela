@@ -5,8 +5,10 @@
  * WHY inline paths and not an icon package: the shell uses a few dozen glyphs,
  * and a dependency is not justified by that; the paths below are the same
  * geometry the design system was drawn with, so the visuals match without
- * a runtime library. Sizes come from CSS contexts (.btn svg, .nav a svg, …).
+ * a runtime library. The width/height attributes are a fallback for contexts
+ * that set no size; CSS (.btn svg, .nav a svg, …) overrides them.
  */
+import type { CSSProperties } from "react";
 
 const PATHS = {
   mark: <path d="M3 4.5 12 20.5 21 4.5h-3.4L12 14.1 6.4 4.5Z" fill="currentColor" stroke="none" />,
@@ -243,10 +245,28 @@ const EXTRA = {
 const ALL = { ...PATHS, ...EXTRA } as const;
 export type LegacyIconName = keyof typeof LEGACY_ALIASES;
 
-export default function Icon({ name, className }: { name: IconName | LegacyIconName; className?: string }) {
+export default function Icon({
+  name,
+  className,
+  style,
+}: {
+  name: IconName | LegacyIconName;
+  className?: string;
+  style?: CSSProperties;
+}) {
   const resolved = (name as string) in ALL ? (name as IconName) : LEGACY_ALIASES[name as LegacyIconName];
   return (
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className={className}>
+    <svg
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+      className={className}
+      style={style}
+    >
       {ALL[resolved]}
     </svg>
   );
@@ -255,7 +275,7 @@ export default function Icon({ name, className }: { name: IconName | LegacyIconN
 /** The Vela mark: the filled triangle glyph of the brand row. */
 export function BrandMark() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={22} height={22} fill="currentColor" aria-hidden="true">
       {PATHS.mark}
     </svg>
   );

@@ -1055,7 +1055,7 @@ function AddCredentialDialog({
           </button>
           {verified !== null && (
             <span className="small-2" style={{ color: "var(--ok-fg)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <Icon name="check" />
+              <Icon name="check" style={{ width: 12, height: 12 }} />
               Token verified. It can read {verified} zone{verified === 1 ? "" : "s"}.
             </span>
           )}

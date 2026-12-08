@@ -55,7 +55,7 @@ export default function NodeOverviewPage() {
             </div>
             <div className="card-body" style={{ display: "grid", gap: 12, paddingTop: 12 }}>
               <div className="row">
-                <Icon name="shield" />
+                <Icon name="shield" style={{ width: 14, height: 14, color: "var(--fg-3)" }} />
                 <span className="small">nginx decoy</span>
                 <span className="spacer" />
                 {sync?.nginx_ok === 1 && (
@@ -79,7 +79,7 @@ export default function NodeOverviewPage() {
                 </div>
               )}
               <div className="row">
-                <Icon name="cert" />
+                <Icon name="cert" style={{ width: 14, height: 14, color: "var(--fg-3)" }} />
                 <span className="small">cert sync</span>
                 <span className="spacer" />
                 <span className="small-2 muted num">{sync?.cert_synced_at ? relativeTime(sync.cert_synced_at) : "never"}</span>

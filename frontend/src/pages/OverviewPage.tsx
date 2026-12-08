@@ -167,7 +167,7 @@ export default function OverviewPage() {
                 </div>
                 {attentionItems(data.rows, data.domains, data.dns).length === 0 ? (
                   <div className="card-body" style={{ padding: "26px 18px 28px", textAlign: "center" }}>
-                    <Icon name="check" />
+                    <Icon name="check" style={{ width: 20, height: 20, margin: "0 auto 10px", color: "var(--ok-fg)" }} />
                     <p style={{ fontSize: 13, fontWeight: 600 }}>Nothing needs attention</p>
                     <p style={{ fontSize: 12.5, color: "var(--fg-3)", marginTop: 3 }}>
                       Warnings, failed applies and expiring certificates appear here.
@@ -305,13 +305,13 @@ function PlaneCard({ facts }: { facts: ReturnType<typeof planeFacts> }) {
       </div>
       <div className="card-body" style={{ display: "grid", gap: 12, paddingTop: 12 }}>
         <div className="row wrap">
-          <Icon name="lock" />
+          <Icon name="lock" style={{ width: 14, height: 14, color: "var(--fg-3)" }} />
           <span className="small">Admin keys</span>
           <span className="spacer" />
           <span className="small-2 muted">{facts.keysDetail}</span>
         </div>
         <div className="row wrap">
-          <Icon name="globe" />
+          <Icon name="globe" style={{ width: 14, height: 14, color: "var(--fg-3)" }} />
           <span className="small">DNS credential</span>
           <span className="spacer" />
           {facts.dnsActive ? (
@@ -327,7 +327,7 @@ function PlaneCard({ facts }: { facts: ReturnType<typeof planeFacts> }) {
           )}
         </div>
         <div className="row wrap">
-          <Icon name="name" />
+          <Icon name="name" style={{ width: 14, height: 14, color: "var(--fg-3)" }} />
           <span className="small">Link naming</span>
           <span className="spacer" />
           <span className="small-2 muted mono">{facts.linkTemplate}</span>
