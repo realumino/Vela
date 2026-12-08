@@ -14,6 +14,7 @@ import { Link, useOutletContext } from "react-router";
 
 import EmptyState from "../components/EmptyState";
 import Icon from "../components/icons";
+import { daysUntilIso } from "../lib/cert";
 import { relativeTime } from "../lib/format";
 import { usePageTitle } from "../lib/usePageTitle";
 import type { NodeOutletContext } from "./NodeLayout";
@@ -129,17 +130,22 @@ export default function NodeOverviewPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {sync.certs.map((cert) => (
-                    <tr key={`${cert.domain}-${cert.profile}`}>
-                      <td className="cell-mono trunc" style={{ maxWidth: 220 }}>
-                        {cert.domain}
-                      </td>
-                      <td>
-                        <span className="pill pill-plain">{cert.profile}</span>
-                      </td>
-                      <td className="ta-r cell-mono">{relativeTime(iso(cert.not_after))}</td>
-                    </tr>
-                  ))}
+                  {sync.certs.map((cert) => {
+                    const days = daysUntilIso(cert.not_after);
+                    return (
+                      <tr key={`${cert.domain}-${cert.profile}`}>
+                        <td className="cell-mono trunc" style={{ maxWidth: 220 }}>
+                          {cert.domain}
+                        </td>
+                        <td>
+                          <span className="pill pill-plain">{cert.profile}</span>
+                        </td>
+                        <td className="ta-r cell-mono">
+                          {days === null ? "—" : days <= 0 ? "expired" : `${days}d`}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -191,11 +197,6 @@ export default function NodeOverviewPage() {
       </div>
     </div>
   );
-}
-
-/* cert not_after is ISO; the other timestamps are unix seconds. */
-function iso(notAfter: string): number {
-  return Math.floor(Date.parse(notAfter) / 1000);
 }
 
 function ConvergenceCard({ sync }: { sync: NodeSyncOut | null }) {
