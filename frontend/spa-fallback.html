@@ -42,7 +42,9 @@
             request.responseText,
             "text/html",
           );
-          var sources = shell.querySelectorAll("script[src], link[rel=stylesheet]");
+          var sources = shell.querySelectorAll(
+            "script[src], link[rel=stylesheet], link[rel=icon]",
+          );
           for (var index = 0; index < sources.length; index += 1) {
             var source = sources[index];
             var clone = document.createElement(source.tagName);
