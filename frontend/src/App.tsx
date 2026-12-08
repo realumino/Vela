@@ -73,6 +73,7 @@ export default function App() {
             <Route path="/nodes" element={<FleetPage />} />
             <Route path="/nodes/:nodeId" element={<NodeLayout />}>
               <Route index element={<NodeOverviewPage />} />
+              <Route path="overview" element={<NodeOverviewPage />} />
               <Route path="config" element={<NodeConfigPage />} />
               <Route path="certs" element={<NodeCertsPage />} />
               <Route path="links" element={<NodeLinksPage />} />
@@ -83,6 +84,7 @@ export default function App() {
               <Route path="users" element={<Navigate to="/users" replace />} />
             </Route>
             <Route path="/certificates" element={<CertificatesPage />} />
+            <Route path="/certificates/domains" element={<CertificatesPage />} />
             <Route path="/certificates/dns" element={<CertificatesPage />} />
             <Route path="/certs" element={<Navigate to="/certificates" replace />} />
             <Route path="/naming" element={<NamesPage />} />
