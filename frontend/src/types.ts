@@ -242,14 +242,18 @@ export interface StatusOut {
 
 // --- Certificates (P1b) ------------------------------------------------------
 
-/** GET /api/admin/zones — the zones the DNS token can read. */
+/** GET /api/admin/zones — the deduplicated union of the enabled DNS
+ * credentials' zones, tagged with the credential that provides it. */
 export interface ZoneOut {
   id: string;
   name: string;
   status: string;
+  credential_id: string;
+  credential_label: string;
 }
 
-/** GET /api/admin/dns-credentials — the token itself never appears. */
+/** GET /api/admin/dns-credentials — the token itself never appears. Several
+ * rows can be enabled at once; `active` is the enable flag. */
 export interface DnsCredentialOut {
   id: string;
   label: string;

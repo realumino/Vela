@@ -132,8 +132,8 @@ export type AdminKeyRow = {
 };
 
 /** WHAT: one stored DNS API credential. The token is sealed with KEY_SECRET
- * (`v1:` ciphertext); exactly one row may be active, which the service
- * enforces by clearing the others on activate. */
+ * (`v1:` ciphertext); `active` means enabled for use, and any number of rows
+ * may be active — each one serves the zones it can read. */
 export type DnsCredentialRow = {
   id: string;
   label: string;
@@ -531,21 +531,21 @@ export async function listDnsCredentials(
 }
 
 /**
- * WHAT: return the one active DNS credential row, or null.
+ * WHAT: return every active DNS credential row, newest state change first.
  *
- * WHY LIMIT 1 and not a unique index: the service clears the others before
- * activating, and the index would turn a momentary double-active into a
- * failed write instead of a repairable state; the reader is defensive by
- * taking the newest active row if two ever coexist.
+ * WHY no LIMIT and no unique index: several credentials can be enabled at
+ * once (one per Cloudflare account, for example), and the order is the
+ * dispatch preference — the most recently enabled credential is probed for a
+ * zone before older ones.
  */
-export async function getActiveDnsCredential(
+export async function listActiveDnsCredentials(
   db: D1Database,
-): Promise<DnsCredentialRow | null> {
+): Promise<DnsCredentialRow[]> {
   const rows = await selectRows(
     db,
-    "SELECT * FROM dns_credentials WHERE active = 1 ORDER BY updated_at DESC, id LIMIT 1",
+    "SELECT * FROM dns_credentials WHERE active = 1 ORDER BY updated_at DESC, id",
   );
-  return rows.length > 0 ? (rows[0] as unknown as DnsCredentialRow) : null;
+  return rows as unknown as DnsCredentialRow[];
 }
 
 /** WHAT: fetch one DNS credential by id, or null when missing. */
@@ -606,23 +606,21 @@ export async function updateDnsCredentialToken(
 }
 
 /**
- * WHAT: make one row the single active credential.
+ * WHAT: enable or disable one credential.
  *
- * WHY two statements and not one UPDATE with a subquery: the clear-all and
- * the activation are one logical act, and D1 runs them back-to-back; the
- * failure window leaves zero actives, which the reader treats as "use the
- * fallback binding" — the safe direction, never two actives.
+ * WHY one statement and no clear-all: credentials are additive — several can
+ * serve different zones at once — so toggling one row must not touch another.
  */
-export async function activateDnsCredential(
+export async function setDnsCredentialActive(
   db: D1Database,
   id: string,
+  active: boolean,
   updatedAt: number,
 ): Promise<void> {
-  await executeWrite(db, "UPDATE dns_credentials SET active = 0");
   await executeWrite(
     db,
-    "UPDATE dns_credentials SET active = 1, updated_at = ? WHERE id = ?",
-    [updatedAt, id],
+    "UPDATE dns_credentials SET active = ?, updated_at = ? WHERE id = ?",
+    [active ? 1 : 0, updatedAt, id],
   );
 }
 

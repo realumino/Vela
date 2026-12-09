@@ -17,6 +17,17 @@ export class MockCloudflareDns {
 
   async handle({ request, url }: CapturedRequest): Promise<Response | undefined> {
     if (url.origin === "https://api.cloudflare.com") {
+      // WHAT: zone reads the credential dispatcher uses to learn which token
+      // can serve a zone. The mock accepts any token for any zone.
+      const zonePath = url.pathname.match(/^\/client\/v4\/zones\/([^/]+)$/);
+      if (zonePath && request.method === "GET") {
+        const zoneId = decodeURIComponent(zonePath[1]);
+        return json({
+          success: true,
+          result: { id: zoneId, name: `${zoneId}.example.com`, status: "active" },
+        });
+      }
+
       const recordPath = url.pathname.match(/^\/client\/v4\/zones\/([^/]+)\/dns_records(?:\/([^/]+))?$/);
       if (!recordPath) return undefined;
       const zoneId = decodeURIComponent(recordPath[1]);

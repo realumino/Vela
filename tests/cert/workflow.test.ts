@@ -26,7 +26,7 @@ const EXPIRED_PROBLEM =
 describe("CertificateWorkflow orchestration", () => {
   beforeAll(async () => {
     // WHY: the run resolves its DNS credential from D1 and there is no env
-    // fallback, so a plane without an active row fails before any CA call.
+    // fallback, so a plane without an enabled row fails before any CA call.
     await seedActiveDnsCredential(env.DB);
   });
 

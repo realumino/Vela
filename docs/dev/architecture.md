@@ -209,10 +209,12 @@ the subsystem reads.
 
 - `client.ts`, `jws.ts`, `crypto/` implement the ACME client with WebCrypto.
 - `dns/cloudflare.ts` creates and deletes `_acme-challenge` TXT records using
-  the active row in `dns_credentials` (Zone.DNS Edit + Zone.Zone Read). There
-  is no env fallback: with no active row every DNS call fails with
-  `no DNS credential configured`, and the panel is the only place the token
-  is stored and activated.
+  an enabled row in `dns_credentials` (Zone.DNS Edit + Zone.Zone Read). Several
+  rows can be enabled at once, one per Cloudflare account; each operation
+  resolves the domain's zone through the enabled credentials and uses the first
+  one that can read it. There is no env fallback: with no enabled row every DNS
+  call fails with `no DNS credential configured`, and the panel is the only
+  place a token is stored and enabled.
 - `issue/workflow.ts` is the Cloudflare Workflow (`CertificateWorkflow`,
   binding `ISSUANCE`). Each step persists a phase; failures keep the raw
   Let's Encrypt error in `issue_runs.error`.

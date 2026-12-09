@@ -139,11 +139,13 @@ Cloudflare dashboard → My Profile → API Tokens → Create Token → Custom t
   certificate names
 
 Keep the token somewhere safe. After the first deploy, open **Certificates →
-DNS credential** in the panel and paste it: **Verify** (expect the zone count)
-→ **Save** → **Activate**. The Worker reads the active row and nothing else — a
-saved-but-inactive row, or none at all, fails every issuance with
-`no DNS credential configured`. The token creates and cleans `_acme-challenge`
-TXT records and lists zones; it is not the `wrangler login` credential.
+DNS credentials** in the panel and paste it: **Verify** (expect the zone count)
+→ **Save** → **Enable**. The Worker uses the enabled rows and nothing else — a
+plane with no enabled credential fails every issuance with
+`no DNS credential configured`. Enable one credential per Cloudflare account;
+each certificate domain is served by an enabled credential that can read its
+zone. The token creates and cleans `_acme-challenge` TXT records and lists
+zones; it is not the `wrangler login` credential.
 
 ### 3.5 Deploy
 
@@ -186,8 +188,8 @@ npm run deploy -- --secrets-file .env.production
 - Change a secret later: `npx wrangler secret put <NAME>` — but the only name
   left is `KEY_SECRET`, which is never rotated.
 - Adding or removing an administrator is a key mint or disable in the panel (or
-  `node scripts/admin_key.mjs`), and the DNS token is a row saved and activated
-  in **Certificates → DNS credential** — no deploy, no touching every browser
+  `node scripts/admin_key.mjs`), and DNS credentials are rows saved and enabled
+  in **Certificates → DNS credentials** — no deploy, no touching every browser
   and script. With no working key the panel cannot be opened at all;
   `node scripts/admin_key.mjs create` is the way back in.
 - Local build check: `npm run deploy -- --dry-run` (no cloud).

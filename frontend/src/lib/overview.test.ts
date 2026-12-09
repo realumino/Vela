@@ -187,7 +187,7 @@ describe("attentionItems", () => {
       href: "/certificates/domains?d=d1",
       goLabel: "Open",
     });
-    expect(items[3]).toMatchObject({ title: 'Inactive DNS credential "ops-2025"', goLabel: "Fix" });
+    expect(items[3]).toMatchObject({ title: "No enabled DNS credential", goLabel: "Fix" });
   });
 
   it("returns nothing when the fleet is quiet", () => {
@@ -220,7 +220,7 @@ describe("planeFacts", () => {
     expect(facts.linkTemplate).toBe("{node} · {subject} → {outbound}");
   });
 
-  it("flags an inactive DNS credential", () => {
+  it("flags the absence of an enabled DNS credential", () => {
     const facts = planeFacts([], [{ id: "dc1", label: "x", active: false, created_at: 0, updated_at: 0 }], null);
     expect(facts.keysDetail).toBe("no keys yet");
     expect(facts.dnsActive).toBe(false);

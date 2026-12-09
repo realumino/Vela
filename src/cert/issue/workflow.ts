@@ -18,7 +18,7 @@ import {
 } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import { finishIssueRun, recordRunPhase, type CertificateRow } from "../store/d1";
-import { activeDnsToken } from "../credentials";
+import { dnsCredentialForZone } from "../credentials";
 import { AcmeError } from "../acme/errors";
 import {
   acceptChallenges,
@@ -87,15 +87,18 @@ export class CertificateWorkflow extends WorkflowEntrypoint<Env, IssuePayload> {
       previousCertificate = loaded.previousCertificate;
 
       await this.phase(step, runId, "resolve-dns-credential");
-      // WHY the first ACME-adjacent step: a missing credential would only
-      // surface at publish-txt as the named error — after an account and
-      // an order were already spent on the CA. Resolving here turns the
-      // absence into last_error before anything is asked of Let's Encrypt;
-      // the DNS steps still re-resolve per use, so a mid-run activation is
-      // honored.
+      // WHY the first ACME-adjacent step: a missing or unsuitable credential
+      // would only surface at publish-txt as a named error — after an account
+      // and an order were already spent on the CA. Resolving the domain's
+      // zone here turns the absence into last_error before anything is asked
+      // of Let's Encrypt; the DNS steps still re-resolve per use, so a mid-run
+      // enable/disable is honored.
       await step.do("resolve-dns-credential", async () => {
         try {
-          await activeDnsToken(deps.env);
+          await dnsCredentialForZone(deps.env, loaded.domain.zone_id, {
+            fetch: deps.fetcher,
+            requestTimeoutMs: deps.timings.dnsRequestTimeoutMs,
+          });
         } catch (error) {
           throw new NonRetryableError(issueErrorMessage(error));
         }

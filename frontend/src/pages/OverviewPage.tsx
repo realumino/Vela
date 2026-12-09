@@ -312,17 +312,17 @@ function PlaneCard({ facts }: { facts: ReturnType<typeof planeFacts> }) {
         </div>
         <div className="row wrap">
           <Icon name="globe" style={{ width: 14, height: 14, color: "var(--fg-3)" }} />
-          <span className="small">DNS credential</span>
+          <span className="small">DNS credentials</span>
           <span className="spacer" />
           {facts.dnsActive ? (
             <span className="pill pill-ok">
               <span className="dot" />
-              active
+              enabled
             </span>
           ) : (
             <Link className="pill pill-warn" style={{ textDecoration: "none" }} to="/certificates/dns">
               <Icon name="alert" className="ic" />
-              inactive
+              none enabled
             </Link>
           )}
         </div>

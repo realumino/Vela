@@ -1,10 +1,10 @@
 /**
  * The DNS credential endpoints over a real plane.
  *
- * WHY HTTP: the promises are endpoint-shaped — verify before storing, one
- * active row, no endpoint ever returns the token (plaintext or sealed), and
- * an unknown id answers 404. Zone verification runs against the outbound
- * mock, so the whole surface is hermetic.
+ * WHY HTTP: the promises are endpoint-shaped — verify before storing,
+ * enable/disable independent rows, no endpoint ever returns the token
+ * (plaintext or sealed), and an unknown id answers 404. Zone verification
+ * runs against the outbound mock, so the whole surface is hermetic.
  */
 
 import { env } from "cloudflare:workers";
@@ -62,7 +62,7 @@ describe("dns credential endpoints", () => {
     expect(text).not.toContain("sealed_token");
   });
 
-  it("activates one row and only that row", async () => {
+  it("enables rows independently and disables one without touching the other", async () => {
     const a = await save(uid("cred"), "token-a");
     const b = await save(uid("cred"), "token-b");
     // The save response carries no timestamps; the list is the row's truth.
@@ -80,19 +80,32 @@ describe("dns credential endpoints", () => {
     expect(activatedRow.active).toBe(true);
     expect(activatedRow.updated_at).toBeGreaterThanOrEqual(bRow.updated_at);
 
-    const active = await env.DB.prepare(
-      "SELECT id FROM dns_credentials WHERE active = 1",
-    ).all<{ id: string }>();
-    expect(active.results).toHaveLength(1);
-    expect(active.results[0]!.id).toBe(b.id);
+    const enabledA = await planeJson(
+      "POST",
+      `/api/admin/dns-credentials/${a.id}/activate`,
+    );
+    expect(enabledA.status).toBe(200);
 
-    const list = await body<DnsCredentialOut[]>(
+    const active = await env.DB.prepare(
+      "SELECT id FROM dns_credentials WHERE active = 1 ORDER BY id",
+    ).all<{ id: string }>();
+    expect(active.results.map((row) => row.id).sort()).toEqual([a.id, b.id].sort());
+
+    const disabled = await planeJson(
+      "POST",
+      `/api/admin/dns-credentials/${b.id}/deactivate`,
+    );
+    expect(disabled.status).toBe(200);
+    expect((await body<DnsCredentialOut>(disabled)).active).toBe(false);
+
+    const remaining = await body<DnsCredentialOut[]>(
       await planeJson("GET", "/api/admin/dns-credentials"),
     );
-    expect(list.find((row) => row.id === a.id)?.active).toBe(false);
+    expect(remaining.find((row) => row.id === a.id)?.active).toBe(true);
+    expect(remaining.find((row) => row.id === b.id)?.active).toBe(false);
   });
 
-  it("re-saves the active row in place when the mint carries its id", async () => {
+  it("re-saves an enabled row in place when the mint carries its id", async () => {
     const saved = await save(uid("cred"), "token-old");
     await planeJson("POST", `/api/admin/dns-credentials/${saved.id}/activate`);
 
@@ -106,13 +119,12 @@ describe("dns credential endpoints", () => {
     expect(rotatedRow.id).toBe(saved.id);
     expect(rotatedRow.active).toBe(true);
 
-    // The re-saved row stays the single active one, and the reader unseals
-    // the new token.
+    // The re-saved row keeps its enabled state; the reader unseals the new
+    // token through the same row.
     const active = await env.DB.prepare(
       "SELECT id FROM dns_credentials WHERE active = 1",
     ).all<{ id: string }>();
-    expect(active.results).toHaveLength(1);
-    expect(active.results[0]!.id).toBe(saved.id);
+    expect(active.results.map((row) => row.id)).toContain(saved.id);
   });
 
   it("422s a token the Cloudflare API rejects", async () => {

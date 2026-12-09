@@ -17,12 +17,12 @@ import { seal } from "../../../src/services/key_cipher";
 import { env } from "cloudflare:workers";
 
 /**
- * WHAT: store one sealed DNS credential and make it the active one.
+ * WHAT: store one sealed DNS credential and enable it.
  *
  * WHY through the service and not a raw INSERT: the plane only ever holds a
  * credential through this path — verified against the zone list, sealed with
- * KEY_SECRET, then activated — and a test that needs one should exercise the
- * same code the panel calls. With no env fallback, an active row is also the
+ * KEY_SECRET, then enabled — and a test that needs one should exercise the
+ * same code the panel calls. With no env fallback, an enabled row is also the
  * only way a test plane can reach Cloudflare's DNS API at all.
  */
 export async function seedActiveDnsCredential(

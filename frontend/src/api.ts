@@ -453,13 +453,13 @@ export const getStatus = () => request<StatusOut>("/status");
 
 export const listZones = () => request<ZoneOut[]>("/zones");
 
-// --- DNS credentials (the certificate subsystem's token) -------------------
+// --- DNS credentials (the certificate subsystem's tokens) ------------------
 
 /**
- * WHAT: list, verify, save, activate, delete the stored DNS token.
+ * WHAT: list, verify, save, enable, disable, delete stored DNS tokens.
  *
  * WHY save verifies first: the server refuses an unverified token, so a
- * typo never becomes the credential issuance silently runs on.
+ * typo never becomes a credential issuance silently runs on.
  */
 export const listDnsCredentials = () =>
   request<DnsCredentialOut[]>("/dns-credentials");
@@ -483,6 +483,12 @@ export const saveDnsCredential = (body: {
 export const activateDnsCredential = (id: string) =>
   request<DnsCredentialOut>(
     `/dns-credentials/${encodeURIComponent(id)}/activate`,
+    { method: "POST" },
+  );
+
+export const deactivateDnsCredential = (id: string) =>
+  request<DnsCredentialOut>(
+    `/dns-credentials/${encodeURIComponent(id)}/deactivate`,
     { method: "POST" },
   );
 

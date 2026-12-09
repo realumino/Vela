@@ -581,8 +581,8 @@ export type DnsCredentialOut = z.infer<typeof DnsCredentialOut>;
 /**
  * WHAT: request body for POST /api/admin/dns-credentials.
  *
- * WHY `id` is optional: present, it re-saves that row (a rotation of the
- * active credential); absent, it stores a new inactive row.
+ * WHY `id` is optional: present, it re-saves that row (a token rotation);
+ * absent, it stores a new inactive row.
  */
 export const DnsCredentialSaveIn = z.object({
   label: z.string().min(1).max(100),

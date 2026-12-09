@@ -15,7 +15,11 @@
  */
 
 import { deleteTxtRecord } from "../dns/cloudflare";
-import { activeDnsToken, NO_DNS_CREDENTIAL_ERROR } from "../credentials";
+import {
+  activeDnsCredentials,
+  dnsCredentialForZone,
+  NO_DNS_CREDENTIAL_ERROR,
+} from "../credentials";
 import {
   deleteCertificateArtifacts,
   deleteStagingCertificate,
@@ -34,10 +38,10 @@ export interface SweeperDependencies {
   /**
    * WHAT: the env slice the credential reader needs.
    *
-   * WHY no threaded token: the credential is runtime state; the sweeper
-   * resolves what is in force when it runs, and a missing credential is
-   * the named "no DNS credential configured" event, not a Cloudflare 401
-   * per record.
+   * WHY no threaded token: credentials are runtime state; the sweeper
+   * resolves the credential for each record's zone when it runs, and a
+   * missing credential is the named "no DNS credential configured" event,
+   * not a Cloudflare 401 per record.
    */
   env: Env;
   fetcher: typeof fetch;
@@ -182,13 +186,12 @@ export async function sweepStaleChallengeRecords(
   let deleted = 0;
   let failed = 0;
 
-  // WHY resolved once, at the top: the loop's per-record failures stay
-  // Cloudflare-shaped; a missing credential is a configuration fact that
-  // would turn every record into the same 401. Absent rows fail as named
-  // events and the next cron run retries them.
-  let apiToken: string;
+  // WHY checked once, at the top: the loop's per-record failures stay
+  // zone-shaped; a missing credential is a configuration fact that would turn
+  // every record into the same 401. Absent rows fail as named events and the
+  // next cron run retries them.
   try {
-    apiToken = await activeDnsToken(deps.env);
+    await activeDnsCredentials(deps.env);
   } catch (error) {
     if (!(error instanceof Error) || error.message !== NO_DNS_CREDENTIAL_ERROR) {
       throw error;
@@ -201,11 +204,23 @@ export async function sweepStaleChallengeRecords(
     return { deleted: 0, failed: rows.length };
   }
 
+  // WHAT: one resolution per zone among the stale rows.
+  //
+  // WHY cached: records usually share a zone, and each resolution is one
+  // Cloudflare request.
+  const credentials = new Map<string, Awaited<ReturnType<typeof dnsCredentialForZone>>>();
   for (const record of rows) {
     try {
+      let credential = credentials.get(record.zone_id);
+      if (credential === undefined) {
+        credential = await dnsCredentialForZone(deps.env, record.zone_id, {
+          fetch: deps.fetcher,
+        });
+        credentials.set(record.zone_id, credential);
+      }
       // The Cloudflare API answers 404 for an already-gone record; that counts as deleted.
       await deleteTxtRecord({
-        apiToken,
+        apiToken: credential.token,
         zoneId: record.zone_id,
         recordId: record.cf_record_id,
         fetch: deps.fetcher,

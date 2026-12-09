@@ -10,11 +10,11 @@
 import { Hono } from "hono";
 
 import {
-  activateDnsCredential as activateDnsCredentialRow,
   credentialRowOut,
   deleteDnsCredential as deleteDnsCredentialRow,
   listCredentialRows,
   saveDnsCredential,
+  setDnsCredentialActive,
   verifyDnsToken,
 } from "../cert/credentials";
 import { now } from "../services/node_state_service";
@@ -195,9 +195,16 @@ adminCerts.post("/api/admin/dns-credentials", async (c) =>
 adminCerts.post("/api/admin/dns-credentials/:id/activate", async (c) =>
   handle(c, async () => {
     const id = c.req.param("id");
-    await activateDnsCredentialRow(c.env, id, now());
-    const row = await credentialRowOut(c.env, id);
-    return c.json(row);
+    await setDnsCredentialActive(c.env, id, true, now());
+    return c.json(await credentialRowOut(c.env, id));
+  }),
+);
+
+adminCerts.post("/api/admin/dns-credentials/:id/deactivate", async (c) =>
+  handle(c, async () => {
+    const id = c.req.param("id");
+    await setDnsCredentialActive(c.env, id, false, now());
+    return c.json(await credentialRowOut(c.env, id));
   }),
 );
 

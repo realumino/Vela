@@ -12,8 +12,13 @@
  * router, so tests can substitute a fake creator.
  */
 
-import { CloudflareApiError, findZoneId, getZone, listZones } from "./dns/cloudflare";
-import { activeDnsToken } from "./credentials";
+import { CloudflareApiError, listZones } from "./dns/cloudflare";
+import {
+  activeDnsCredentials,
+  dnsCredentialForDomain,
+  dnsCredentialForZone,
+  DnsZoneAccessError,
+} from "./credentials";
 import {
   getCertificate as getCertificateById,
   ActiveIssueRunError,
@@ -102,14 +107,56 @@ export class CertificateArtifactsMissingError extends Error {
 
 // ------------------------------------------------------------------- zones
 
-/** WHAT: the zones the DNS token can read, for the domain form's picker. */
-export async function zoneList(env: Env): Promise<Array<{ id: string; name: string; status: string }>> {
-  const zones = await listZones({ apiToken: await activeDnsToken(env) });
-  return zones.map(({ id, name, status }) => ({
-    id,
-    name,
-    status: status ?? "unknown",
-  }));
+/** WHAT: the zones the enabled DNS credentials can read, for the domain
+ * form's picker. A zone several credentials can read appears once, tagged
+ * with the first credential that provides it. */
+export async function zoneList(
+  env: Env,
+): Promise<Array<{
+  id: string;
+  name: string;
+  status: string;
+  credential_id: string;
+  credential_label: string;
+}>> {
+  const credentials = await activeDnsCredentials(env);
+  const zones = new Map<string, {
+    id: string;
+    name: string;
+    status: string;
+    credential_id: string;
+    credential_label: string;
+  }>();
+  let lastError: unknown = null;
+  let anySucceeded = false;
+
+  for (const credential of credentials) {
+    if (credential.token === null) {
+      lastError = new Error(credential.error ?? "unreadable DNS credential");
+      continue;
+    }
+    try {
+      const listed = await listZones({ apiToken: credential.token });
+      anySucceeded = true;
+      for (const zone of listed) {
+        if (zones.has(zone.id)) continue;
+        zones.set(zone.id, {
+          id: zone.id,
+          name: zone.name,
+          status: zone.status ?? "unknown",
+          credential_id: credential.id,
+          credential_label: credential.label,
+        });
+      }
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  // WHY throw only when every credential failed: one revoked token must not
+  // hide the zones a healthy credential can still read.
+  if (!anySucceeded && lastError !== null) throw lastError;
+  return [...zones.values()];
 }
 
 async function resolveZone(
@@ -117,18 +164,21 @@ async function resolveZone(
   input: CertDomainCreate,
   normalized: string,
 ): Promise<string> {
-  // WHY resolved per call: the credential is runtime state now — an active
-  // row can change between two calls, and each call must use what is in
-  // force at that moment.
-  const apiToken = await activeDnsToken(env);
+  // WHY resolved per call: credentials are runtime state — which ones are
+  // enabled and which zone they can read can change between two calls.
   if (input.zone_id !== undefined && input.zone_id !== "") {
-    const zone = await getZone({ apiToken, zoneId: input.zone_id });
-    if (zone.status !== undefined && zone.status !== "active") {
-      throw new CloudflareApiError(409, [], `Cloudflare zone ${zone.name} is ${zone.status}, not active`);
+    const resolved = await dnsCredentialForZone(env, input.zone_id);
+    if (resolved.zone.status !== undefined && resolved.zone.status !== "active") {
+      throw new CloudflareApiError(
+        409,
+        [],
+        `Cloudflare zone ${resolved.zone.name} is ${resolved.zone.status}, not active`,
+      );
     }
-    return zone.id;
+    return resolved.zone.id;
   }
-  return findZoneId({ apiToken, domain: normalized });
+  const resolved = await dnsCredentialForDomain(env, normalized);
+  return resolved.zoneId;
 }
 
 // ------------------------------------------------------------- domain CRUD
@@ -697,6 +747,11 @@ export function asApiError(error: unknown): ApiError {
   }
   if (error instanceof CloudflareApiError) {
     return new ApiError(502, error.message);
+  }
+  if (error instanceof DnsZoneAccessError) {
+    // The request is well-formed but no enabled credential can act on the
+    // zone; the operator fixes it in the DNS credentials tab.
+    return new ApiError(422, error.message);
   }
   if (error instanceof DnsZoneError) {
     return new ApiError(502, error.message);

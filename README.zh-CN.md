@@ -110,7 +110,7 @@ Cloudflare 控制台 → My Profile → API Tokens → Create Token → Custom t
 - Permissions：`Zone → DNS → Edit`，`Zone → Zone → Read`
 - Zone Resources：Include → Specific zone → 要签发证书的 zone
 
-首次部署后在面板 **Certificates → DNS credential** 粘贴该 token：**Verify**（应显示 zone 数）→ **Save** → **Activate**。Worker 只读 active 行——只保存未激活的行，或根本没有行，每次签发都会以 `no DNS credential configured` 失败。它只用于创建/清理 `_acme-challenge` TXT 和读取 zone 列表，与 `wrangler login` 的凭据是两回事。
+首次部署后在面板 **Certificates → DNS credentials** 粘贴该 token：**Verify**（应显示 zone 数）→ **Save** → **Enable**。Worker 只使用已启用的行——没有任何已启用的行时，每次签发都会以 `no DNS credential configured` 失败。每个 Cloudflare 账户启用一个 token；每个证书域名由能读取其 zone 的已启用 token 处理。它只用于创建/清理 `_acme-challenge` TXT 和读取 zone 列表，与 `wrangler login` 的凭据是两回事。
 
 ### 3.5 部署
 
@@ -144,7 +144,7 @@ npm run deploy -- --secrets-file .env.production
 - 代码回滚：`npx wrangler rollback`。它不会回滚 D1；migrations 必须保持向前兼容。
 - 部署期 secret 只剩 `KEY_SECRET`，它不轮换。
 - 运行时对象不是 secret：管理员 key 在面板铸造/停用（或用
-  `node scripts/admin_key.mjs`），DNS token 在 **Certificates → DNS credential** 里保存并激活——都不需要部署，也不需要逐个更新浏览器与脚本。
+  `node scripts/admin_key.mjs`），DNS token 在 **Certificates → DNS credentials** 里保存并启用——都不需要部署，也不需要逐个更新浏览器与脚本。
   没有任何可用 key 时面板打不开，`node scripts/admin_key.mjs create` 是唯一的找回方式。
 - 本地检查构建：`npm run deploy -- --dry-run`（不碰云）。
 

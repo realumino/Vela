@@ -480,7 +480,9 @@ docker exec vela-server readlink -f /etc/vela/certs/<path>/current
 
 | Symptom | Meaning | First fix |
 |---|---|---|
-| `wait-propagation` loops then fails | TXT record not visible to DoH resolvers | check the `_acme-challenge` TXT in the Cloudflare dashboard; check the DNS token's zone scope |
+| `wait-propagation` loops then fails | TXT record not visible to DoH resolvers | check the `_acme-challenge` TXT in the Cloudflare dashboard; check the enabled DNS credential's zone scope |
+| `no enabled DNS credential can access zone …` | no enabled credential can read the domain's zone | enable a credential scoped to that zone in Certificates → DNS credentials |
+| `no DNS credential configured` | no DNS credential is enabled | save and enable one in Certificates → DNS credentials |
 | LE CAA error on a name | a CAA record forbids issuance | fix/remove the CAA record (`0 issue "none"` blocks everything) |
 | `too many certificates already issued` | production rate limit | wait; use staging for any further testing |
 | panel warning `nginx is not healthy: nginx unit is not active` | nginx stopped/crashed — the text after the colon is the server's `nginx_error` field | the server restarts nginx on its next poll; if it stays down, read `docker compose logs` |

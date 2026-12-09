@@ -133,11 +133,12 @@ Cloudflare 관리화면 → My Profile → API Tokens → Create Token → Custo
 - Zone Resources: Include → Specific zone → 증명서 이름이 들어갈 zone
 
 token을 안전한 곳에 두십시오. 첫 전개 뒤 관리화면 **Certificates → DNS
-credential**에서 붙여넣으십시오: **Verify**(zone 수를 보여줌) → **Save** →
-**Activate**. Worker는 active 줄만 읽습니다. 저장만 하고 활성화하지 않은 줄,
-또는 줄이 없으면 모든 발급이 `no DNS credential configured`으로 실패합니다.
-이 token은 `_acme-challenge` TXT 레코드를 만들고 지우며 zone 목록을 읽는 데
-쓰이며, `wrangler login`의 인증정보와는 다른것입니다.
+credentials**에서 붙여넣으십시오: **Verify**(zone 수를 보여줌) → **Save** →
+**Enable**. Worker는 활성화된 줄만 사용합니다. 활성화된 줄이 없으면 모든
+발급이 `no DNS credential configured`으로 실패합니다. Cloudflare 계정마다
+하나씩 활성화하십시오. 각 인증서 도메인은 그 zone을 읽을 수 있는 활성화된
+token이 처리합니다. 이 token은 `_acme-challenge` TXT 레코드를 만들고 지우며
+zone 목록을 읽는 데 쓰이며, `wrangler login`의 인증정보와는 다른 것입니다.
 
 ### 3.5 전개
 
@@ -178,8 +179,8 @@ npm run deploy -- --secrets-file .env.production
   앞판과 호환되여야 합니다.
 - 남은 전개 비밀열쇠는 `KEY_SECRET` 하나이며 돌리지 않습니다.
 - 관리자를 더하거나 덜는것은 관리화면에서 열쇠를 발행하거나 페기하는
-  일이고(`node scripts/admin_key.mjs`도 같습니다), DNS token은
-  **Certificates → DNS credential**에서 저장하고 활성화하는 줄입니다 —
+  일이고(`node scripts/admin_key.mjs`도 같습니다), DNS token들은
+  **Certificates → DNS credentials**에서 저장하고 활성화하는 줄입니다 —
   전개도, 모든 열람기와 Script를 고치는 일도 없습니다. 쓰이는 열쇠가 하나도
   없으면 관리화면을 열수 없고, `node scripts/admin_key.mjs create`가 유일한
   회복경로입니다.

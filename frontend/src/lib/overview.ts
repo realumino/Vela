@@ -207,8 +207,8 @@ export function attentionItems(
   if (dnsCredentials.length > 0 && !dnsCredentials.some((cred) => cred.active)) {
     items.push({
       severity: "warn",
-      title: `Inactive DNS credential "${dnsCredentials[0].label}"`,
-      sub: "activate it to use it for issuance",
+      title: "No enabled DNS credential",
+      sub: "issuance fails until one is enabled",
       href: "/certificates/dns",
       goLabel: "Fix",
     });

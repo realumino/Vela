@@ -9,7 +9,7 @@ import { planeFetch, planeJson, uid } from "../helpers";
 import { seedActiveDnsCredential, seedIssueRun } from "../cert/support/fixtures";
 
 // WHY the file seeds a credential: the zone list and every certificate call
-// resolve the active sealed row from D1, and there is no env fallback left.
+// resolve enabled sealed rows from D1, and there is no env fallback left.
 beforeAll(async () => {
   await seedActiveDnsCredential(env.DB);
 });
@@ -40,6 +40,35 @@ describe("GET /api/admin/zones", () => {
     expect(response.status).toBe(200);
     const zones = (await response.json()) as Array<{ id: string; name: string }>;
     expect(zones.some((zone) => zone.name === "example.com")).toBe(true);
+  });
+
+  it("merges zones from every enabled credential, tagged with its source", async () => {
+    const label = uid("union");
+    const stored = await planeJson("POST", "/api/admin/dns-credentials", {
+      label,
+      token: "union-token",
+    });
+    expect(stored.status).toBe(201);
+    const saved = (await stored.json()) as { id: string };
+    const activated = await planeJson(
+      "POST",
+      `/api/admin/dns-credentials/${saved.id}/activate`,
+    );
+    expect(activated.status).toBe(200);
+
+    const response = await planeFetch("/api/admin/zones");
+    expect(response.status).toBe(200);
+    const zones = (await response.json()) as Array<{
+      id: string;
+      credential_id: string;
+      credential_label: string;
+    }>;
+    // Both credentials read the same two mock zones; the union dedupes by id.
+    expect(zones).toHaveLength(2);
+    expect(new Set(zones.map((zone) => zone.id)).size).toBe(2);
+    // The freshly enabled credential is the first dispatcher.
+    expect(zones.every((zone) => zone.credential_id === saved.id)).toBe(true);
+    expect(zones.every((zone) => zone.credential_label === label)).toBe(true);
   });
 
   it("requires the admin key", async () => {
@@ -74,6 +103,16 @@ describe("cert domain CRUD", () => {
       zone_id: "zone-test",
     });
     expect(duplicate.status).toBe(409);
+  });
+
+  it("422s a zone no enabled credential can read", async () => {
+    const response = await planeJson("POST", "/api/admin/cert-domains", {
+      name: `z${crypto.randomUUID().slice(0, 8)}.example.com`,
+      zone_id: "zone-unknown",
+    });
+    expect(response.status).toBe(422);
+    const body = (await response.json()) as { detail: string };
+    expect(body.detail).toMatch(/no enabled DNS credential can access zone zone-unknown/);
   });
 
   it("rejects invalid names with 400", async () => {

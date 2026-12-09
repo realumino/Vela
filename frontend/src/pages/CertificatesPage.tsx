@@ -1,6 +1,6 @@
 /**
  * The certificate subsystem: the Domains tab (table + one drawer per
- * domain) and the DNS credential tab.
+ * domain) and the DNS credentials tab.
  *
  * WHY one page for both tabs: the operator's flow is linear — create a
  * domain, verify with a test issuance, then issue for real — and every
@@ -20,6 +20,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import {
   activateDnsCredential,
   createCertDomain,
+  deactivateDnsCredential,
   deleteCertDomain,
   deleteDnsCredential,
   downloadCertificateArtifact,
@@ -49,7 +50,7 @@ import type { CertDomainOut, CertRunOut, DnsCredentialOut, ZoneOut } from "../ty
 export default function CertificatesPage() {
   const location = useLocation();
   const tab = location.pathname.endsWith("/dns") ? "dns" : "domains";
-  usePageTitle(tab === "dns" ? "DNS credential" : "Certificates");
+  usePageTitle(tab === "dns" ? "DNS credentials" : "Certificates");
 
   const [domains, setDomains] = useState<CertDomainOut[] | null>(null);
   const [zones, setZones] = useState<ZoneOut[]>([]);
@@ -129,18 +130,16 @@ export default function CertificatesPage() {
     await load();
   };
 
-  const activeCred = creds?.some((cred) => cred.active) ?? false;
-
   return (
     <div className="view">
       <div className="page-head">
         <div className="grow">
-          <h1 className="page-title">{tab === "dns" ? "DNS credential" : "Certificates"}</h1>
+          <h1 className="page-title">{tab === "dns" ? "DNS credentials" : "Certificates"}</h1>
           <p className="page-sub">
             {tab === "dns" ? (
               <>
-                The Cloudflare API token that creates <span className="mono">_acme-challenge</span> TXT records. Issuance
-                uses the active credential.
+                The Cloudflare API tokens that create <span className="mono">_acme-challenge</span> TXT records.
+                Issuance uses an enabled credential that can read the domain's zone.
               </>
             ) : (
               "Let's Encrypt certificates issued by DNS-01. Each domain has a production and a staging certificate."
@@ -160,7 +159,7 @@ export default function CertificatesPage() {
           Domains
         </Link>
         <Link to="/certificates/dns" aria-current={tab === "dns" ? "page" : undefined}>
-          DNS credential
+          DNS credentials
         </Link>
       </div>
 
@@ -289,7 +288,7 @@ export default function CertificatesPage() {
           onClose={() => setAdding(false)}
           onSaved={async () => {
             setAdding(false);
-            toast("ok", "Credential saved as inactive", "Activate it to use it for issuance");
+            toast("ok", "Credential saved as disabled", "Enable it to use it for issuance");
             await load();
           }}
         />
@@ -369,7 +368,7 @@ export default function CertificatesPage() {
       {deleteCred && (
         <ConfirmDialog
           title={`Delete "${deleteCred.label}"?`}
-          body={deleteCred.active ? "This is the active credential. Issuance fails until you activate another one." : "This credential is inactive."}
+          body={deleteCred.active ? "This credential is enabled. Issuance for its zones fails unless another enabled credential can read them." : "This credential is disabled."}
           confirmLabel="Delete credential"
           danger={deleteCred.active}
           onClose={() => setDeleteCred(null)}
@@ -725,7 +724,7 @@ function iso(value: string | null): string {
   return value.replace("T", " ").slice(0, 16);
 }
 
-/* ---------- DNS credential tab --------------------------------------------- */
+/* ---------- DNS credentials tab -------------------------------------------- */
 
 function DnsTab({
   creds,
@@ -736,13 +735,19 @@ function DnsTab({
   onDelete: (cred: DnsCredentialOut) => void;
   onChanged: () => Promise<void>;
 }) {
-  const activate = async (cred: DnsCredentialOut) => {
-    const result = await activateDnsCredential(cred.id);
+  const setEnabled = async (cred: DnsCredentialOut, enabled: boolean) => {
+    const result = enabled
+      ? await activateDnsCredential(cred.id)
+      : await deactivateDnsCredential(cred.id);
     if (result.error) {
-      toast("bad", "Activation failed", result.error);
+      toast("bad", enabled ? "Enable failed" : "Disable failed", result.error);
       return;
     }
-    toast("ok", "Credential activated", "Issuance now uses this credential");
+    toast(
+      "ok",
+      enabled ? "Credential enabled" : "Credential disabled",
+      enabled ? "Issuance can use it for its zones" : "Issuance no longer uses it",
+    );
     await onChanged();
   };
 
@@ -759,7 +764,7 @@ function DnsTab({
         ) : creds.length === 0 ? (
           <div className="card-body">
             <p className="small-2 muted">
-              No stored credential — issuance fails with "no DNS credential configured" until one is saved and activated.
+              No stored credential — issuance fails with "no DNS credential configured" until one is saved and enabled.
             </p>
           </div>
         ) : (
@@ -785,21 +790,23 @@ function DnsTab({
                         {cred.active ? (
                           <span className="pill pill-ok">
                             <span className="dot" />
-                            active
+                            enabled
                           </span>
                         ) : (
-                          <span className="pill pill-plain">saved · inactive</span>
+                          <span className="pill pill-plain">disabled</span>
                         )}
                       </td>
                       <td className="cell-mono">{fmtTimestamp(cred.created_at)}</td>
                       <td className="cell-mono">{fmtTimestamp(cred.updated_at)}</td>
                       <td className="ta-r">
                         <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
-                          {!cred.active && (
-                            <button className="btn btn-secondary btn-sm" type="button" onClick={() => void activate(cred)}>
-                              Activate
-                            </button>
-                          )}
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            type="button"
+                            onClick={() => void setEnabled(cred, !cred.active)}
+                          >
+                            {cred.active ? "Disable" : "Enable"}
+                          </button>
                           <button
                             type="button"
                             className="copybtn"
@@ -816,7 +823,9 @@ function DnsTab({
                 </tbody>
               </table>
             </div>
-            <div className="card-foot">Verify reports how many zones the token can read.</div>
+            <div className="card-foot">
+              Verify reports how many zones the token can read. Enable every credential whose zones hold certificate names.
+            </div>
           </>
         )}
       </div>
@@ -836,13 +845,14 @@ function DnsTab({
             <div className="step-row">
               <span className="n">2</span>
               <div className="t">
-                <strong>Save</strong> stores the credential as inactive.
+                <strong>Save</strong> stores the credential as disabled.
               </div>
             </div>
             <div className="step-row">
               <span className="n">3</span>
               <div className="t">
-                <strong>Activate</strong> makes it the credential issuance uses. One credential is active at a time.
+                <strong>Enable</strong> makes it available to issuance. Any number can be enabled at once; each zone is
+                served by an enabled credential that can read it.
               </div>
             </div>
           </div>
@@ -852,7 +862,7 @@ function DnsTab({
       <div className="note note-warn">
         <Icon name="alert" />
         <div className="body" style={{ fontSize: 12.5 }}>
-          Scope the token to the zones that hold certificate names, with Zone.DNS Edit and Zone Read permissions.
+          Scope each token to the zones that hold certificate names, with Zone.DNS Edit and Zone Read permissions.
         </div>
       </div>
     </div>
@@ -938,11 +948,11 @@ function AddDomainDialog({
             <option value="">auto-detect</option>
             {zones.map((zone) => (
               <option key={zone.id} value={zone.id}>
-                {zone.name}
+                {zone.name} · {zone.credential_label}
               </option>
             ))}
           </select>
-          <span className="help">From the active DNS credential's zones.</span>
+          <span className="help">From the enabled DNS credentials' zones.</span>
         </Field>
         <label className="check">
           <input type="checkbox" checked={wildcard} onChange={(event) => setWildcard(event.target.checked)} />

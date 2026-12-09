@@ -135,10 +135,11 @@ Cloudflare paneli → My Profile → API Tokens → Create Token → Custom toke
 - Zone Resources: Include → Specific zone → şahadatnama domenleri boljak zona
 
 Tokeni ygtybarly ýerde saklaň. Birinji ýerleşdirmeden soň panelde
-**Certificates → DNS credential** saýlanyňyzda ony goýuň: **Verify** (zona sanyny
-görkezýär) → **Save** → **Activate**. Worker diňe active setiri okaýar: saklanan
-ýöne işledilmedik setir — ýa-da hiç setir ýok — her berlişi
-`no DNS credential configured` bilen şowsuz edýär. Bu token
+**Certificates → DNS credentials** saýlanyňyzda ony goýuň: **Verify** (zona
+sanyny görkezýär) → **Save** → **Enable**. Worker diňe işledilen setirleri
+okaýar: işledilen setir ýok bolsa, her berlişi `no DNS credential configured`
+bilen şowsuz edýär. Her Cloudflare hasabyna bir token işlediň; her şahadatnama
+domeni öz zonasyny okaýan işledilen token bilen hyzmat edilýär. Bu token
 `_acme-challenge` TXT ýazgylaryny döretmek/öçürmek we zona sanawyny okamak üçin
 ulanylýar; ol `wrangler login` maglumaty däl.
 
@@ -183,8 +184,8 @@ npm run deploy -- --secrets-file .env.production
   migrasiýalar öňki wersiýa bilen gabat gelmeli.
 - Galan ýerleşdirme gizlini diňe `KEY_SECRET` we ol çalşylmaýar.
 - Admin goşmak ýa-da aýyrmak — panelde açary döretmek ýa-da ýatyrmakdyr
-  (`node scripts/admin_key.mjs` hem şonuň ýaly), DNS token bolsa
-  **Certificates → DNS credential**-de saklanýan we işledilýän setirdir —
+  (`node scripts/admin_key.mjs` hem şonuň ýaly), DNS tokenler bolsa
+  **Certificates → DNS credentials**-de saklanýan we işledilýän setirlerdir —
   täzelemeksiz we ähli brauzerleri we skriptleri üýtgetmensiz. Işleýän açar
   galmasa, paneli açyp bolmaýar; `node scripts/admin_key.mjs create` ýeke-täk
   yzyna gaýdýan ýol.

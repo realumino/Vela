@@ -103,7 +103,7 @@ that only renders.
 
 What this tier proves: the plane's *own* renderer — validation, preset merge
 order, DEFAULT injection, hash computation — feeding a real agent. What it does
-not: certificates. A local Worker with no active DNS credential row fails
+not: certificates. A local Worker with no enabled DNS credential fails
 issuance by design (`no DNS credential configured`); keep it that way and
 expect an empty certificate manifest.
 
@@ -128,7 +128,7 @@ generates the one plane-owned secret (`KEY_SECRET`) when told to. Two
 credentials are runtime rows instead: the first admin key is minted into
 `<secrets-file>.admin` (a fresh plane has no `admin_keys` row, so nothing
 could open its panel), and `--dns-token-file` reads the Cloudflare token from
-that file and stores it sealed and active — without an active row every
+that file and stores it sealed and enabled — without an enabled row every
 issuance fails. `destroy` removes the workflow, the Worker (its
 custom-domain record goes with it) and the database, in that order — a
 workflow's records outlive its Worker, and `wrangler delete` never touches D1.
@@ -142,14 +142,14 @@ cp wrangler.example.jsonc wrangler.staging.jsonc     # then edit the four names
 npm run deploy -- --config wrangler.staging.jsonc --secrets-file .env.staging
 npx wrangler secret bulk .env.staging --config wrangler.staging.jsonc
 node scripts/admin_key.mjs create --label staging --config wrangler.staging.jsonc --out .env.staging.admin
-# then Certificates → DNS credential → paste → Verify → Save → Activate
+# then Certificates → DNS credentials → paste → Verify → Save → Enable
 npx wrangler workflows delete <workflow> --config wrangler.staging.jsonc
 npx wrangler delete --config wrangler.staging.jsonc
 npx wrangler d1 delete <database> --config wrangler.staging.jsonc
 ```
 
 Isolation is structural, not procedural: its own D1 (so its own admin key and
-its own DNS credential row), its own `KEY_SECRET`. The DNS token in it should
+its own DNS credentials), its own `KEY_SECRET`. The DNS token in it should
 be scoped to the test zone only —
 a token scoped to the wrong zone makes the plane blind to the test zone, which
 fails at the first `test-issue`, not at deploy time.

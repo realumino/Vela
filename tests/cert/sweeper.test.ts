@@ -44,7 +44,7 @@ function makeSetup() {
 function sweeperDeps(fetcher: typeof fetch): SweeperDependencies {
   // The env carries DB and KEY_SECRET; the DNS calls are intercepted by the
   // mock, so which token the reader unseals does not matter here — only that
-  // an active row exists, because there is no env fallback.
+  // an enabled row exists, because there is no env fallback.
   return { db: env.DB, env, fetcher, now: () => NOW };
 }
 

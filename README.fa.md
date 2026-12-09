@@ -135,10 +135,11 @@ chmod 600 .env.production
   در آن هستند
 
 توکن را جای مطمئنی نگه دارید. پس از اولین استقرار در پنل
-**Certificates → DNS credential** آن را بچسبانید: **Verify** (تعداد zone را
-نشان می‌دهد) → **Save** → **Activate**. Worker فقط سطر active را می‌خواند؛ سطر
-ذخیره‌شده ولی فعال‌نشده — یا هیچ سطری — هر صدور را با
-`no DNS credential configured` شکست می‌دهد. این توکن رکوردهای TXT
+**Certificates → DNS credentials** آن را بچسبانید: **Verify** (تعداد zone را
+نشان می‌دهد) → **Save** → **Enable**. Worker فقط سطرهای فعال را استفاده می‌کند؛
+اگر هیچ سطر فعالی نباشد، هر صدور با `no DNS credential configured` شکست
+می‌خورد. برای هر حساب Cloudflare یک توکن فعال کنید؛ هر دامنهٔ گواهی با توکن
+فعالی که zone آن را می‌خواند انجام می‌شود. این توکن رکوردهای TXT
 `_acme-challenge` را می‌سازد و پاک می‌کند و zoneها را فهرست می‌کند؛ با
 اعتبارنامهٔ `wrangler login` یکی نیست.
 
@@ -181,8 +182,8 @@ npm run deploy -- --secrets-file .env.production
   سازگار با نسخهٔ قبل بمانند.
 - تنها راز زمان استقرار `KEY_SECRET` است و چرخانده نمی‌شود.
 - افزودن یا حذف یک مدیر، صدور یا باطل کردن یک کلید در پنل است (یا
-  `node scripts/admin_key.mjs`)، و توکن DNS سطری است که در
-  **Certificates → DNS credential** ذخیره و فعال می‌شود — نه استقرار، نه
+  `node scripts/admin_key.mjs`)، و توکن‌های DNS سطرهایی هستند که در
+  **Certificates → DNS credentials** ذخیره و فعال می‌شوند — نه استقرار، نه
   به‌روزرسانی تک‌تک مرورگرها و اسکریپت‌ها. اگر هیچ کلید سالمی نماند، پنل باز
   نمی‌شود و `node scripts/admin_key.mjs create` تنها راه بازگشت است.
 - بررسی ساخت محلی: `npm run deploy -- --dry-run` (بدون ابر).

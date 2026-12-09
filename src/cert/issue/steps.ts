@@ -20,7 +20,7 @@ import {
   observeTxtPropagation,
 } from "../acme/dns01";
 import { CloudflareApiError, createTxtRecord, deleteTxtRecord } from "../dns/cloudflare";
-import { activeDnsToken } from "../credentials";
+import { dnsCredentialForZone, DnsZoneAccessError } from "../credentials";
 import { parseCertificate, splitCertificateChain } from "../crypto/certificate";
 import { buildCsr } from "../crypto/csr";
 import { b64uDecode, b64uEncode } from "../crypto/base64url";
@@ -65,7 +65,7 @@ export interface IssueTimings {
  * WHY the whole `env` rides along: `key_cipher.seal/unseal` reads
  * `env.KEY_SECRET`, and the cron/test seams pass the full binding object.
  * The DNS token is not here: it is a sealed row, resolved per call by
- * `activeDnsToken`.
+ * `dnsCredentialForZone`.
  */
 export type IssueEnv = Pick<Env, "DB" | "KEY_SECRET">;
 
@@ -77,11 +77,10 @@ export interface IssueDependencies {
   /**
    * WHAT: no threaded DNS token.
    *
-   * WHY: the credential is runtime state now — a panel action can activate
-   * a new one mid-run, and every DNS call must use what is in force at
-   * that moment. Each call site resolves through `activeDnsToken`, which
-   * fails with the named "no DNS credential configured" sentence instead
-   * of surfacing a Cloudflare 401.
+   * WHY: credentials are runtime state — the operator can enable or disable
+   * one mid-run, and every DNS call must use a credential that can read the
+   * zone at that moment. Call sites resolve through `dnsCredentialForZone`,
+   * which fails with a named sentence instead of a raw Cloudflare 403.
    */
   fetcher: typeof fetch;
   timings: IssueTimings;
@@ -318,6 +317,11 @@ export async function publishTxtChallenges(
   const { client, thumbprint } = await loadAcmeAccount(deps);
   const authorizations: AuthorizationWorkItem[] = [];
   const targets = new Map<string, Set<string>>();
+  // WHAT: resolved on the first record this function actually creates.
+  //
+  // WHY lazy: an all-valid authorization set never calls Cloudflare, and a
+  // single zone serves every identifier in the order.
+  let zoneCredential: Awaited<ReturnType<typeof dnsCredentialForZone>> | null = null;
 
   for (const authorizationUrl of [...new Set(authorizationUrls)]) {
     let authorization;
@@ -367,8 +371,12 @@ export async function publishTxtChallenges(
     let recordId = existingRecord?.cf_record_id;
     if (!recordId) {
       try {
+        zoneCredential ??= await dnsCredentialForZone(deps.env, domain.zone_id, {
+          fetch: deps.fetcher,
+          requestTimeoutMs: deps.timings.dnsRequestTimeoutMs,
+        });
         recordId = await createTxtRecord({
-          apiToken: await activeDnsToken(deps.env),
+          apiToken: zoneCredential.token,
           zoneId: domain.zone_id,
           name,
           value,
@@ -377,6 +385,9 @@ export async function publishTxtChallenges(
           requestTimeoutMs: deps.timings.dnsRequestTimeoutMs,
         });
       } catch (error) {
+        if (error instanceof DnsZoneAccessError) {
+          throw new NonRetryableError(error.message);
+        }
         throwPermanentCloudflareError(error);
       }
       await insertChallengeRecord(deps.db, {
@@ -724,12 +735,25 @@ export async function cleanupTxtRecords(
 ): Promise<{ deleted: number }> {
   const records = await listPendingChallengeRecords(deps.db, runId);
   const failures: string[] = [];
+  // WHAT: one resolution per zone touched by this run.
+  //
+  // WHY cached: a run's records share a zone, and every resolution is a
+  // Cloudflare request the step's subrequest budget pays for.
+  const credentials = new Map<string, Awaited<ReturnType<typeof dnsCredentialForZone>>>();
   let deleted = 0;
 
   for (const record of records) {
     try {
+      let credential = credentials.get(record.zone_id);
+      if (credential === undefined) {
+        credential = await dnsCredentialForZone(deps.env, record.zone_id, {
+          fetch: deps.fetcher,
+          requestTimeoutMs: deps.timings.dnsRequestTimeoutMs,
+        });
+        credentials.set(record.zone_id, credential);
+      }
       await deleteTxtRecord({
-        apiToken: await activeDnsToken(deps.env),
+        apiToken: credential.token,
         zoneId: record.zone_id,
         recordId: record.cf_record_id,
         fetch: deps.fetcher,
