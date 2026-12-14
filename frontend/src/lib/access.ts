@@ -83,7 +83,7 @@ export function formFromUser(
 ): AccessForm {
   const form: AccessForm = {};
   for (const node of nodes) {
-    const entry = user.access[node.id];
+    const entry = Object.hasOwn(user.access, node.id) ? user.access[node.id] : undefined;
     const blockIds = new Set(
       (endpoints[node.id]?.outbounds ?? [])
         .filter((outbound) => outbound.kind === "block")

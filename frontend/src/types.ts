@@ -118,12 +118,12 @@ export interface UserCreateIn {
   access: Record<string, AccessIn>;
 }
 
-/** PUT /api/admin/users/{username} body (all fields, access authoritative). */
+/** PUT /api/admin/users/{username} body. A supplied access map replaces membership. */
 export interface UserUpdateIn {
-  status: string;
-  expire: number | null;
-  note: string | null;
-  access: Record<string, AccessIn>;
+  status?: string | null;
+  expire?: number | null;
+  note?: string | null;
+  access?: Record<string, AccessIn> | null;
 }
 
 /** One generated VLESS link, carrying its own node. */

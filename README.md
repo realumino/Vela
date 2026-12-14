@@ -525,7 +525,9 @@ follows without a new assignment.
    node**, select the node and the allowed inbounds/outbounds; **Create user**.
    `BLOCK` is not offered as an exit.
 2. Wait for `applied_hash == desired_hash` (next heartbeat plus apply).
-3. In the user list, **Share** → **Subscription → Generate**:
+3. On the user detail page, select **Copy subscription URL**. If the
+   **Subscription** card has no URL yet, select **Generate subscription**
+   first.
 
    ```
    https://cp.example.com/sub/<token>

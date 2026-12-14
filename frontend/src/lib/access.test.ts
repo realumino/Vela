@@ -196,6 +196,40 @@ describe("formFromUser", () => {
     expect(JSON.stringify(form)).not.toContain("uuid-1");
   });
 
+  it("leaves constructor unauthorized without a stored access row", () => {
+    const form = formFromUser(user({}), [node("constructor")], {});
+
+    expect(form.constructor).toEqual({
+      authorized: false,
+      allowedInbounds: [],
+      allowedOutbounds: [],
+    });
+    expect(toAccessPayload(form)).toEqual({});
+  });
+
+  it("honors a stored access row for constructor", () => {
+    const form = formFromUser(
+      user({
+        constructor: {
+          allowed_inbounds: ["reality"],
+          allowed_outbounds: ["direct"],
+          uuids: {},
+        },
+      }),
+      [node("constructor")],
+      {},
+    );
+
+    expect(form.constructor).toEqual({
+      authorized: true,
+      allowedInbounds: ["reality"],
+      allowedOutbounds: ["direct"],
+    });
+    expect(toAccessPayload(form)).toEqual({
+      constructor: { allowed_inbounds: ["reality"], allowed_outbounds: ["direct"] },
+    });
+  });
+
   it("drops a stored block outbound so the next save cleans it up", () => {
     const form = formFromUser(
       user({

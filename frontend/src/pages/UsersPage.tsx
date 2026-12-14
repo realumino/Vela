@@ -24,6 +24,7 @@ import { userState } from "../lib/overview";
 import { subscriptionUrl } from "../lib/subscription";
 import { fmtExpire, relativeTime } from "../lib/format";
 import { usePageTitle } from "../lib/usePageTitle";
+import { userEditPath } from "../lib/userPath";
 import type { AccessOut, UserOut } from "../types";
 
 type UserFilter = "all" | "active" | "disabled" | "expired";
@@ -273,7 +274,7 @@ function UserRow({
       className="rowlink"
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("button, a, input, select")) return;
-        navigate(`/users/${encodeURIComponent(user.username)}`);
+        navigate(userEditPath(user.username));
       }}
     >
       <td>
@@ -327,7 +328,7 @@ function UserRow({
             </button>
           </div>
         ) : (
-          <Link className="link-ink small-2" to={`/users/${encodeURIComponent(user.username)}`}>
+          <Link className="link-ink small-2" to={userEditPath(user.username)}>
             Generate
             <span className="mono" style={{ color: "var(--fg-4)" }}>
               {" "}
@@ -379,7 +380,7 @@ function UserMenu({
         {
           icon: "chev-r",
           label: "Open user",
-          onSelect: () => navigate(`/users/${encodeURIComponent(user.username)}`),
+          onSelect: () => navigate(userEditPath(user.username)),
         },
         ...(user.sub_token
           ? [

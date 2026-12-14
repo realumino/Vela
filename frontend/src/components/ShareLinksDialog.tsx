@@ -75,7 +75,7 @@ export default function ShareLinksDialog({
         </>
       }
     >
-      <SubscriptionCard username={username} />
+      <SubscriptionCard key={username} username={username} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {warnings.length > 0 && (
         <div className="note note-warn">

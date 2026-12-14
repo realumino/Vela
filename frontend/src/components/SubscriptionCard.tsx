@@ -1,13 +1,10 @@
 /**
  * The user's subscription URL: display, copy, and rotation.
  *
- * WHY it fetches its own user: the card is mounted in two places (the share
- * drawer and the user edit page), and owning its fetch plus its token state
- * means rotation behaves identically everywhere with no parent plumbing.
- * The token is a capability URL, re-displayable by design (plaintext at
- * rest) — this card is the only place the SPA shows it.
+ * The user editor supplies the shared user state. The standalone card
+ * loads and updates the token for the share drawer.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { getUser, rotateSubToken } from "../api";
 import ConfirmButton from "./ConfirmButton";
@@ -21,6 +18,7 @@ export default function SubscriptionCard({ username }: { username: string }) {
   const [user, setUser] = useState<UserOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mintInFlight = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,26 +40,38 @@ export default function SubscriptionCard({ username }: { username: string }) {
   }, [username]);
 
   const mint = async () => {
+    if (!user || mintInFlight.current) return;
+    mintInFlight.current = true;
     setBusy(true);
-    const result = await rotateSubToken(username);
-    setBusy(false);
-    if (result.error || !result.data) {
-      setError(result.error ?? "rotation failed");
-      return;
-    }
     setError(null);
-    // Patch the local copy so the URL updates without a refetch.
-    setUser((current) =>
-      current
-        ? {
-            ...current,
-            sub_token: result.data!.sub_token,
-            sub_token_created_at: result.data!.created_at,
-          }
-        : current,
-    );
+    try {
+      const result = await rotateSubToken(username);
+      const token = result.data;
+      if (result.error || !token) {
+        setError(result.error ?? "Could not update the subscription URL.");
+        return;
+      }
+      setUser({ ...user, sub_token: token.sub_token, sub_token_created_at: token.created_at });
+    } finally {
+      mintInFlight.current = false;
+      setBusy(false);
+    }
   };
 
+  return <SubscriptionCardView user={user} error={error} busy={busy} onMint={mint} />;
+}
+
+export function SubscriptionCardView({
+  user,
+  error,
+  busy,
+  onMint,
+}: {
+  user: Pick<UserOut, "sub_token" | "sub_token_created_at"> | null;
+  error: string | null;
+  busy: boolean;
+  onMint: () => Promise<void>;
+}) {
   const url = subscriptionUrl(window.location.origin, user?.sub_token ?? null);
 
   return (
@@ -75,7 +85,8 @@ export default function SubscriptionCard({ username }: { username: string }) {
               title="Rotate subscription URL?"
               message="The old URL stops working immediately. Clients using it must import the new URL."
               confirmLabel="Rotate now"
-              onConfirm={() => void mint()}
+              disabled={busy}
+              onConfirm={() => void onMint()}
             >
               Rotate
             </ConfirmButton>
@@ -111,7 +122,7 @@ export default function SubscriptionCard({ username }: { username: string }) {
           <div className="ttl">No subscription yet</div>
           <div className="body">Generate a subscription URL once access is granted.</div>
           <div className="acts">
-            <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void mint()}>
+            <button className="btn btn-primary" type="button" disabled={busy || !user} onClick={() => void onMint()}>
               Generate subscription
             </button>
           </div>

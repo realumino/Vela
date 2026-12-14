@@ -11,12 +11,10 @@
  * from the payload, and the server deletes that access row. The pure rules
  * live in lib/access.ts and are unit-tested; this page is the plumbing.
  *
- * WHY profile and access save separately: the PUT replaces the user
- * wholesale, so each save assembles its own part from the last saved
- * snapshot and never persists the other card's pending edits.
+ * Profile and access saves use the corresponding fields of the partial PUT.
  */
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import {
   createUser,
@@ -35,7 +33,7 @@ import ErrorNote from "../components/ErrorNote";
 import Field from "../components/Field";
 import Icon from "../components/icons";
 import Menu from "../components/Menu";
-import SubscriptionCard from "../components/SubscriptionCard";
+import { SubscriptionCardView } from "../components/SubscriptionCard";
 import { toast } from "../lib/toast";
 import { userState } from "../lib/overview";
 import { subscriptionUrl } from "../lib/subscription";
@@ -55,27 +53,32 @@ import {
 } from "../lib/access";
 import { fromLocalInput, toLocalInput } from "../lib/format";
 import { usePageTitle } from "../lib/usePageTitle";
-import type { NodeOut, ShareLink, UserOut } from "../types";
+import { userEditPath, usernameFromPath } from "../lib/userPath";
+import type { NodeOut, ShareLink, UserOut, UserUpdateIn } from "../types";
 
 interface GlobalFields {
   status: string;
-  hasExpire: boolean;
-  expireLocal: string;
+  expireDate: string;
   note: string;
 }
 
 const BLANK_GLOBAL: GlobalFields = {
   status: "active",
-  hasExpire: false,
-  expireLocal: "",
+  expireDate: "",
   note: "",
 };
 
 const NO_ENDPOINTS: NodeEndpoints = { inbounds: [], outbounds: [] };
 
 export default function UserEditPage() {
-  const { username } = useParams();
-  const isEdit = Boolean(username);
+  const params = useParams<"username">();
+  const { pathname } = useLocation();
+  const username = usernameFromPath(pathname, params.username);
+  return <UserEditor key={username ?? ""} username={username} />;
+}
+
+function UserEditor({ username }: { username: string | undefined }) {
+  const isEdit = username !== undefined;
   const navigate = useNavigate();
   const [nodes, setNodes] = useState<NodeOut[] | null>(null);
   const [endpoints, setEndpoints] = useState<EndpointsByNode>({});
@@ -87,158 +90,189 @@ export default function UserEditPage() {
   const [linkWarnings, setLinkWarnings] = useState<string[]>([]);
   const [usernameInput, setUsernameInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const writeInFlight = useRef(false);
+  const linksRequest = useRef(0);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [pending, setPending] = useState<{ kind: "rotate" | "disable" | "delete" } | null>(null);
 
-  usePageTitle(isEdit ? username! : "New user");
+  usePageTitle(username ?? "New user");
 
-  const loadLinks = async (name: string) => {
+  const loadLinks = useCallback(async (name: string) => {
+    const request = ++linksRequest.current;
     const result = await getUserLinks(name);
+    if (request !== linksRequest.current) return;
     setLinks(result.data?.links ?? []);
     setLinkWarnings(result.data?.warnings ?? []);
-  };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const nodeResult = await listNodes();
-      if (cancelled) {
+      setLoadError(null);
+      const [nodeResult, userResult] = await Promise.all([
+        listNodes(),
+        username === undefined ? null : getUser(username),
+      ]);
+      if (cancelled) return;
+      if (userResult && (userResult.error || !userResult.data)) {
+        setLoadError({
+          message: userResult.error ?? "Could not load user.",
+          missing: userResult.status === 404,
+        });
         return;
       }
       if (nodeResult.error) {
-        setError(nodeResult.error);
+        setLoadError({ message: nodeResult.error, missing: false });
         return;
       }
+
       const list = nodeResult.data ?? [];
       const nodeEndpoints = await loadEndpoints(list);
-      if (cancelled) {
-        return;
-      }
+      if (cancelled) return;
+      const loadedUser = userResult?.data ?? null;
+      const initialForm = loadedUser ? formFromUser(loadedUser, list, nodeEndpoints) : emptyAccessForm(list);
       setEndpoints(nodeEndpoints);
-      if (isEdit) {
-        const userResult = await getUser(username!);
-        if (cancelled) {
-          return;
-        }
-        if (userResult.error || !userResult.data) {
-          setError(userResult.error ?? "user not found");
-          return;
-        }
-        const built = formFromUser(userResult.data, list, nodeEndpoints);
-        setForm(built);
-        setSavedForm(built);
-        setGlobal(globalFromUser(userResult.data));
-        setUser(userResult.data);
-        void loadLinks(username!);
-      } else {
-        setForm(emptyAccessForm(list));
-        setSavedForm(emptyAccessForm(list));
-      }
+      setForm(initialForm);
+      setSavedForm(initialForm);
       setNodes(list);
+      if (loadedUser) {
+        setGlobal(globalFromUser(loadedUser));
+        setUser(loadedUser);
+        void loadLinks(loadedUser.username);
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [username, isEdit]);
+  }, [username, loadAttempt, loadLinks]);
 
   const accessDirty = useMemo(
     () => JSON.stringify(form) !== JSON.stringify(savedForm),
     [form, savedForm],
   );
 
-  /** The PUT replaces the user; each save pairs its own part with the saved rest. */
-  const buildBody = (accessForm: AccessForm, globalFields: GlobalFields) => ({
-    status: globalFields.status,
-    expire: globalFields.hasExpire ? fromLocalInput(globalFields.expireLocal) : null,
-    note: globalFields.note || null,
-    access: toAccessPayload(accessForm),
+  const savedProfile = user && globalFromUser(user);
+  const profileChanges: UserUpdateIn = {};
+  if (savedProfile) {
+    if (global.status !== savedProfile.status) profileChanges.status = global.status;
+    if (global.note !== savedProfile.note) profileChanges.note = global.note;
+    if (global.expireDate !== savedProfile.expireDate) {
+      profileChanges.expire = global.expireDate ? fromLocalInput(`${global.expireDate}T00:00`) : 0;
+    }
+  }
+  const profileDirty = Object.keys(profileChanges).length > 0;
+
+  const runWrite = async (write: () => Promise<void>) => {
+    if (writeInFlight.current) return;
+    writeInFlight.current = true;
+    setBusy(true);
+    try {
+      await write();
+    } finally {
+      writeInFlight.current = false;
+      setBusy(false);
+    }
+  };
+
+  const applyUser = (updated: UserOut, accepted: GlobalFields) => {
+    const profile = globalFromUser(updated);
+    setUser(updated);
+    setGlobal((current) => ({
+      status: current.status === accepted.status ? profile.status : current.status,
+      expireDate: current.expireDate === accepted.expireDate ? profile.expireDate : current.expireDate,
+      note: current.note === accepted.note ? profile.note : current.note,
+    }));
+  };
+
+  const saveAccess = () => runWrite(async () => {
+    if (!user || !nodes) return;
+    const result = await updateUser(user.username, { access: toAccessPayload(form) });
+    if (result.error || !result.data) {
+      toast("bad", "Access not saved", result.error ?? undefined);
+      return;
+    }
+    const saved = formFromUser(result.data, nodes, endpoints);
+    setSavedForm(saved);
+    setForm((current) => current === form ? saved : current);
+    applyUser(result.data, globalFromUser(user));
+    toast("ok", "Access saved", "Applied on the next heartbeat");
+    void loadLinks(user.username);
   });
 
-  const saveAccess = async () => {
-    if (!isEdit || !global) return;
-    setBusy(true);
-    setError(null);
-    const result = await updateUser(username!, buildBody(form, global));
-    setBusy(false);
-    if (result.error) {
-      toast("bad", "Access not saved", result.error);
+  const saveProfile = () => runWrite(async () => {
+    if (!user || !profileDirty) return;
+    if (Number.isNaN(profileChanges.expire)) {
+      toast("bad", "Profile not saved", "Pick a valid expiry date.");
       return;
     }
-    toast("ok", "Access saved", "Applied on the next heartbeat");
-    setSavedForm(form);
-    void reloadUser();
-  };
-
-  const saveProfile = async () => {
-    if (!isEdit) return;
-    setBusy(true);
-    setError(null);
-    const result = await updateUser(username!, buildBody(savedForm, global));
-    setBusy(false);
-    if (result.error) {
-      toast("bad", "Profile not saved", result.error);
+    const result = await updateUser(user.username, profileChanges);
+    if (result.error || !result.data) {
+      toast("bad", "Profile not saved", result.error ?? undefined);
       return;
     }
+    applyUser(result.data, global);
     toast("ok", "Profile saved");
-    void reloadUser();
-  };
+  });
 
-  const reloadUser = async () => {
-    if (!isEdit) return;
-    const [userResult] = await Promise.all([getUser(username!)]);
-    if (userResult.data) {
-      setUser(userResult.data);
-      setGlobal(globalFromUser(userResult.data));
-    }
-  };
-
-  const submitCreate = async () => {
+  const submitCreate = () => runWrite(async () => {
     const name = usernameInput.trim();
     if (!/^[^@\s]{1,32}$/.test(name)) {
       setError("Use up to 32 characters, without @ or spaces.");
       return;
     }
-    if (global.hasExpire && !global.expireLocal) {
-      setError("Pick an expiry date or clear it.");
+    const expire = global.expireDate ? fromLocalInput(`${global.expireDate}T00:00`) : null;
+    if (Number.isNaN(expire)) {
+      setError("Pick a valid expiry date.");
       return;
     }
-    setBusy(true);
     setError(null);
-    const result = await createUser({ username: name, ...buildBody(savedForm, global) });
-    setBusy(false);
-    if (result.error) {
-      setError(result.error);
-      return;
-    }
-    toast("ok", "User created", "Grant access, then generate a subscription URL");
-    navigate(`/users/${encodeURIComponent(name)}`);
-  };
-
-  const rotate = async () => {
-    if (!user) return;
-    const result = await rotateSubToken(user.username);
+    const result = await createUser({
+      username: name,
+      status: global.status,
+      expire,
+      note: global.note || null,
+      access: toAccessPayload(form),
+    });
     if (result.error || !result.data) {
-      toast("bad", "Subscription not rotated", result.error ?? undefined);
+      setError(result.error ?? "Could not create user.");
       return;
     }
-    toast("ok", user.sub_token ? "Subscription rotated" : "Subscription generated", "Import the new URL into clients");
-    await reloadUser();
-    void loadLinks(user.username);
-  };
+    toast("ok", "User created");
+    navigate(userEditPath(result.data.username));
+  });
 
-  const setStatus = async (status: "active" | "disabled") => {
+  const rotate = () => runWrite(async () => {
     if (!user) return;
-    const result = await updateUser(user.username, buildBody(savedForm, { ...global, status }));
-    if (result.error) {
-      toast("bad", status === "disabled" ? "User not disabled" : "User not enabled", result.error);
+    setSubscriptionError(null);
+    const result = await rotateSubToken(user.username);
+    const token = result.data;
+    if (result.error || !token) {
+      const error = result.error ?? "Could not update the subscription URL.";
+      setSubscriptionError(error);
+      toast("bad", user.sub_token ? "Subscription not rotated" : "Subscription not generated", error);
       return;
     }
-    toast("ok", status === "disabled" ? "User disabled" : "User enabled", "Applied on the next heartbeat");
-    await reloadUser();
-  };
+    setUser({ ...user, sub_token: token.sub_token, sub_token_created_at: token.created_at });
+    toast("ok", user.sub_token ? "Subscription rotated" : "Subscription generated", "Import the new URL into clients");
+    void loadLinks(user.username);
+  });
 
-  const remove = async () => {
+  const setStatus = (status: "active" | "disabled") => runWrite(async () => {
+    if (!user) return;
+    const result = await updateUser(user.username, { status });
+    if (result.error || !result.data) {
+      toast("bad", status === "disabled" ? "User not disabled" : "User not enabled", result.error ?? undefined);
+      return;
+    }
+    applyUser(result.data, globalFromUser(user));
+    toast("ok", status === "disabled" ? "User disabled" : "User enabled", "Applied on the next heartbeat");
+  });
+
+  const remove = () => runWrite(async () => {
     if (!user) return;
     const result = await deleteUser(user.username);
     if (result.error) {
@@ -247,9 +281,25 @@ export default function UserEditPage() {
     }
     toast("ok", "User deleted");
     navigate("/users");
-  };
+  });
 
-  if (nodes === null) {
+  if (loadError) {
+    return (
+      <div className="view">
+        <ErrorNote>{loadError.message}</ErrorNote>
+        <div className="row mt-12" style={{ gap: 8 }}>
+          <Link className="btn btn-secondary" to="/users">Back to Users</Link>
+          {!loadError.missing && (
+            <button className="btn btn-secondary" type="button" onClick={() => setLoadAttempt((current) => current + 1)}>
+              Retry
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (nodes === null || (isEdit && !user)) {
     return (
       <div className="view">
         <div className="skel skel-line" style={{ width: "30%" }} />
@@ -259,7 +309,6 @@ export default function UserEditPage() {
   }
 
   const state = user ? userState(user) : null;
-  const expireDate = global.hasExpire && global.expireLocal ? global.expireLocal.slice(0, 10) : "";
   const url = subscriptionUrl(window.location.origin, user?.sub_token ?? null);
   const linksByNode = groupLinksByNode(links ?? [], nodes);
 
@@ -327,6 +376,7 @@ export default function UserEditPage() {
               className="btn-icon"
               aria-label="User actions"
               aria-haspopup="true"
+              disabled={busy}
               onClick={(event) => setMenuAnchor(event.currentTarget)}
             >
               <Icon name="dots" />
@@ -387,14 +437,14 @@ export default function UserEditPage() {
 
         <div className="stack">
           {isEdit ? (
-            <SubscriptionCard username={username!} />
+            <SubscriptionCardView user={user} error={subscriptionError} busy={busy} onMint={rotate} />
           ) : (
             <div className="card">
               <div className="card-head">
                 <span className="title">Subscription</span>
               </div>
               <div className="card-body" style={{ paddingTop: 12 }}>
-                <p className="small-2 muted">A subscription URL is minted after the user exists; generate it on the user page.</p>
+                <p className="small-2 muted">Copy the subscription URL on the user detail page after creation.</p>
               </div>
             </div>
           )}
@@ -441,11 +491,8 @@ export default function UserEditPage() {
                   id="up-expire"
                   className="input"
                   type="date"
-                  value={expireDate}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setGlobal({ ...global, hasExpire: value !== "", expireLocal: value ? `${value}T00:00` : "" });
-                  }}
+                  value={global.expireDate}
+                  onChange={(event) => setGlobal({ ...global, expireDate: event.target.value })}
                 />
                 <span className="help">An expired user receives an empty subscription.</span>
               </Field>
@@ -462,7 +509,7 @@ export default function UserEditPage() {
               {isEdit && (
                 <div className="row">
                   <span className="spacer" />
-                  <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void saveProfile()}>
+                  <button className="btn btn-primary" type="button" disabled={!profileDirty || busy} onClick={() => void saveProfile()}>
                     Save profile
                   </button>
                 </div>
@@ -576,14 +623,11 @@ export default function UserEditPage() {
       {pending?.kind === "rotate" && (
         <ConfirmDialog
           title={user?.sub_token ? "Rotate subscription URL?" : "Generate subscription URL?"}
-          body="The old URL stops working immediately. Clients using it must import the new URL."
+          body={user?.sub_token ? "The old URL stops working immediately. Clients using it must import the new URL." : undefined}
           confirmLabel={user?.sub_token ? "Rotate now" : "Generate"}
           danger={!!user?.sub_token}
           onClose={() => setPending(null)}
-          onConfirm={() => {
-            setPending(null);
-            void rotate();
-          }}
+          onConfirm={() => void rotate()}
         />
       )}
       {pending?.kind === "disable" && (
@@ -776,11 +820,9 @@ function globalFromUser(user: {
   expire: number | null;
   note: string | null;
 }): GlobalFields {
-  const expires = Boolean(user.expire && user.expire > 0);
   return {
     status: user.status,
-    hasExpire: expires,
-    expireLocal: expires ? toLocalInput(user.expire!) : "",
+    expireDate: user.expire && user.expire > 0 ? toLocalInput(user.expire).slice(0, 10) : "",
     note: user.note ?? "",
   };
 }

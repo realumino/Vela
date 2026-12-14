@@ -93,6 +93,7 @@ export default function App() {
             <Route path="/users/admin-keys" element={<Navigate to="/keys" replace />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="/users/new" element={<UserEditPage />} />
+            <Route path="/users/:username/edit" element={<UserEditPage />} />
             <Route path="/users/:username" element={<UserEditPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
