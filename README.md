@@ -450,10 +450,14 @@ Docker yourself and follow 5.2; do not put OpenRC scripts on a systemd host.
 
 Node page → **Configuration**:
 
-1. Click **Base config** → confirm. The editor gets the skeleton:
-   `inbounds: []`, one `BLOCK` blackhole outbound, empty routing.
-2. **Presets → REALITY inbound → Apply**. Defaults come from the node Domain
-   and the decoy socket:
+1. Paste your JSON into the **Authored** editor, or click **Write base config**
+   to start with `inbounds: []`, one `BLOCK` blackhole outbound, and empty
+   routing. If the editor already contains text, **Base config…** asks for
+   confirmation before replacing it.
+2. To add a REALITY inbound, select **Apply preset** on its preset card, then
+   **Build preview** and **Merge into editor**. A preset can also start from
+   an empty editor. The REALITY preset uses the node Domain and decoy socket
+   to set these defaults.
    - listen on 443;
    - `dest=/dev/shm/lessv-decoy.sock`;
    - `serverNames=[node1.example.com]`;

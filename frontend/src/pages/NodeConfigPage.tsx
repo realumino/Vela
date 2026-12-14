@@ -64,12 +64,15 @@ function parseEditor(text: string): {
 export default function NodeConfigPage() {
   const { nodeId, reload, node } = useOutletContext<NodeOutletContext>();
   usePageTitle(`${node.label} · configuration`);
-  const [authored, setAuthored] = useState<unknown>(undefined);
-  const [runtime, setRuntime] = useState<NodeRuntimeOut | null | undefined>(undefined);
+  const [authored, setAuthored] = useState<Record<string, unknown> | null>();
+  const [authoredError, setAuthoredError] = useState<string | null>(null);
+  const [runtime, setRuntime] = useState<NodeRuntimeOut | null>();
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<PresetCatalogOut | null>(null);
-  const [inbounds, setInbounds] = useState<InboundOut[]>([]);
-  const [outbounds, setOutbounds] = useState<OutboundOut[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [registry, setRegistry] = useState<{ inbounds: InboundOut[]; outbounds: OutboundOut[] } | null>(null);
+  const [registryError, setRegistryError] = useState<string | null>(null);
+  const requests = useRef({ authored: 0, runtime: 0, catalog: 0, registry: 0 });
   const [text, setText] = useState("");
   const [savedText, setSavedText] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -79,54 +82,86 @@ export default function NodeConfigPage() {
   const [baseOpen, setBaseOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ kind: "inbound" | "outbound"; endpoint: InboundOut | OutboundOut } | null>(null);
 
-  const load = useCallback(async () => {
-    const [authoredResult, runtimeResult, presetResult] = await Promise.all([
-      getNodeConfig(nodeId),
-      getNodeRuntime(nodeId),
-      getNodePresets(nodeId),
+  const loadRegistry = useCallback(async () => {
+    const request = ++requests.current.registry;
+    setRegistry(null);
+    setRegistryError(null);
+    const [inboundResult, outboundResult] = await Promise.all([
+      getNodeInbounds(nodeId),
+      getNodeOutbounds(nodeId),
     ]);
-    if (authoredResult.error && authoredResult.status !== 404) {
-      setError(authoredResult.error);
+    if (request !== requests.current.registry) return;
+    const error = inboundResult.error ?? outboundResult.error;
+    if (error) {
+      setRegistryError(error);
       return;
     }
-    if (runtimeResult.error && runtimeResult.status !== 404) {
-      setError(runtimeResult.error);
+    setRegistry({
+      inbounds: inboundResult.data ?? [],
+      outbounds: outboundResult.data ?? [],
+    });
+  }, [nodeId]);
+
+  const loadAuthored = useCallback(async () => {
+    const request = ++requests.current.authored;
+    setAuthoredError(null);
+    const result = await getNodeConfig(nodeId);
+    if (request !== requests.current.authored) return;
+    if (result.error && result.status !== 404) {
+      setAuthoredError(result.error);
       return;
     }
-    if (presetResult.error) {
-      setError(presetResult.error);
-      return;
-    }
-    setError(null);
-    const document = authoredResult.data ?? null;
-    setAuthored(document);
+    const document = result.data;
     const pretty = document === null ? "" : JSON.stringify(document, null, 2);
+    setAuthored(document);
     setText(pretty);
     setSavedText(pretty);
-    setSaveError(null);
-    setRuntime(runtimeResult.data ?? null);
-    setCatalog(presetResult.data);
-    if (document !== null) {
-      const [inboundResult, outboundResult] = await Promise.all([
-        getNodeInbounds(nodeId),
-        getNodeOutbounds(nodeId),
-      ]);
-      setInbounds(inboundResult.data ?? []);
-      setOutbounds(outboundResult.data ?? []);
-    } else {
-      setInbounds([]);
-      setOutbounds([]);
+    if (document !== null) void loadRegistry();
+  }, [nodeId, loadRegistry]);
+
+  const loadRuntime = useCallback(async () => {
+    const request = ++requests.current.runtime;
+    setRuntime(undefined);
+    setRuntimeError(null);
+    const result = await getNodeRuntime(nodeId);
+    if (request !== requests.current.runtime) return;
+    if (result.error && result.status !== 404) {
+      setRuntimeError(result.error);
+      return;
     }
+    setRuntime(result.data);
+  }, [nodeId]);
+
+  const loadCatalog = useCallback(async () => {
+    const request = ++requests.current.catalog;
+    setCatalogError(null);
+    const result = await getNodePresets(nodeId);
+    if (request !== requests.current.catalog) return;
+    if (result.error) {
+      setCatalogError(result.error);
+      return;
+    }
+    setCatalog(result.data);
   }, [nodeId]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadAuthored();
+    void loadRuntime();
+    void loadCatalog();
+  }, [loadAuthored, loadRuntime, loadCatalog]);
+
+  const refreshSavedState = () => {
+    void loadRegistry();
+    void loadRuntime();
+    void reload();
+  };
 
   const dirty = text !== savedText;
 
   const save = async () => {
-    const parsed = parseEditor(text);
+    if (busy) return;
+    const submitted = text;
+    const parsed = parseEditor(submitted);
     if (parsed.error !== null) {
       setSaveError(parsed.error);
       return;
@@ -144,15 +179,26 @@ export default function NodeConfigPage() {
       toast("bad", "The plane rejected this document", "The last saved config stays in effect");
       return;
     }
+    setAuthored(parsed.config);
+    setSavedText(submitted);
     toast("ok", "Config saved", "The node applies it on its next heartbeat");
-    await load();
-    await reload();
+    refreshSavedState();
   };
 
   /** WHAT: fill the editor with one document (base skeleton or preset). */
   const fill = (document: Record<string, unknown>, message: string) => {
     setText(JSON.stringify(document, null, 2));
+    setView("authored");
     toast("info", message, "Merge presets, then press Save config");
+  };
+
+  const writeBase = () => {
+    if (!catalog) return;
+    if (text) {
+      setBaseOpen(true);
+    } else {
+      fill(catalog.base, "Base config in the editor");
+    }
   };
 
   const openPreset = (presetId: string) => {
@@ -170,137 +216,142 @@ export default function NodeConfigPage() {
   return (
     <div className="split node-config-layout">
       <div className="stack">
-        {error && <ErrorNote>{error}</ErrorNote>}
-
-        {authored === undefined ? (
-          <div className="card">
-            <div className="card-body" style={{ padding: "14px 18px 18px" }}>
-              <div className="skel skel-row" />
-              <div className="skel skel-row" />
-            </div>
+        <div className="row" style={{ gap: 10 }}>
+          <div className="seg" role="group" aria-label="Config view">
+            <button type="button" aria-pressed={view === "authored"} onClick={() => setView("authored")}>
+              Authored
+            </button>
+            <button type="button" aria-pressed={view === "runtime"} onClick={() => setView("runtime")}>
+              Rendered runtime
+            </button>
           </div>
-        ) : !hasConfig ? (
-          <>
-            <div className="card">
-              <EmptyState
-                icon="terminal"
-                title="No config yet"
-                body="Start from the base config (no inbounds, one BLOCK outbound, no routing rules), then merge a preset."
-                action={
-                  catalog && (
-                    <button
-                      className="btn btn-primary"
-                      type="button"
-                      onClick={() => fill(catalog.base, "Base config in the editor")}
-                    >
-                      <Icon name="plus" />
-                      Write base config
-                    </button>
-                  )
-                }
-              />
-            </div>
-            <div className="note note-neutral">
-              <Icon name="info" />
-              <div className="body">The node tests a new config before applying it and keeps the running one if the test fails.</div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="row" style={{ gap: 10 }}>
-              <div className="seg" role="group" aria-label="Config view">
-                <button type="button" aria-pressed={view === "authored"} onClick={() => setView("authored")}>
-                  Authored
-                </button>
-                <button type="button" aria-pressed={view === "runtime"} onClick={() => setView("runtime")}>
-                  Rendered runtime
-                </button>
-              </div>
-              <span className="spacer" />
-              <button className="btn btn-ghost" type="button" onClick={() => setBaseOpen(true)}>
-                Base config…
-              </button>
-            </div>
+          <span className="spacer" />
+          <button
+            className="btn btn-ghost"
+            type="button"
+            disabled={authored === undefined || catalog === null}
+            onClick={writeBase}
+          >
+            {text ? "Base config…" : "Write base config"}
+          </button>
+        </div>
 
-            {view === "authored" ? (
-              <>
-                <div className="card">
-                  <JsonEditor value={text} onChange={setText} />
-                  <div className="editor-foot">
-                    <Icon name="doc" style={{ width: 13, height: 13, color: "var(--fg-4)" }} />
-                    <span>{dirty ? "Unsaved changes" : "Authored config · JSON"}</span>
-                    <span className="spacer" />
-                    <button className="btn btn-sm" type="button" hidden={!dirty} onClick={() => setText(savedText)}>
-                      Discard
-                    </button>
-                    <button
-                      className="btn btn-primary btn-sm"
-                      type="button"
-                      disabled={!dirty || busy}
-                      onClick={() => void save()}
-                    >
-                      {busy ? "Saving…" : "Save config"}
-                    </button>
-                  </div>
-                </div>
-                {saveError && (
-                  <div className="note note-danger">
-                    <Icon name="alert" />
-                    <div className="body">
-                      <strong className="ttl">The plane rejected this document</strong>
-                      <div className="codeblock mt-8" style={{ maxHeight: 120 }}>
-                        <pre>{saveError}</pre>
-                      </div>
-                      <div className="mt-4" style={{ fontSize: 12, opacity: 0.85 }}>
-                        The last saved config stays in effect.
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : (
+        {view === "authored" ? (
+          authoredError ? (
+            <RetryNote error={authoredError} label="Retry authored config" onRetry={loadAuthored} />
+          ) : authored === undefined ? (
+            <div className="card">
+              <div className="card-body" style={{ padding: "14px 18px 18px" }}>
+                <div className="skel skel-row" />
+                <div className="skel skel-row" />
+              </div>
+            </div>
+          ) : (
+            <>
               <div className="card">
-                <div className="card-head">
-                  <span className="title">Runtime config</span>
-                  <span className="sub">rendered from the saved config</span>
-                  <div className="end">
-                    <span className="hashchip">{runtime ? shortHash(runtime.hash) : "—"}</span>
+                <JsonEditor value={text} onChange={setText} />
+                <div className="editor-foot">
+                  <Icon name="doc" style={{ width: 13, height: 13, color: "var(--fg-4)" }} />
+                  <span>{dirty ? "Unsaved changes" : "Authored config · JSON"}</span>
+                  <span className="spacer" />
+                  <button
+                    className="btn btn-sm"
+                    type="button"
+                    hidden={!dirty}
+                    onClick={() => {
+                      setText(savedText);
+                      setSaveError(null);
+                    }}
+                  >
+                    Discard
+                  </button>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    type="button"
+                    disabled={!dirty || busy}
+                    onClick={() => void save()}
+                  >
+                    {busy ? "Saving…" : "Save config"}
+                  </button>
+                </div>
+              </div>
+              {saveError && (
+                <div className="note note-danger">
+                  <Icon name="alert" />
+                  <div className="body">
+                    <strong className="ttl">The plane rejected this document</strong>
+                    <div className="codeblock mt-8" style={{ maxHeight: 120 }}>
+                      <pre>{saveError}</pre>
+                    </div>
+                    <div className="mt-4" style={{ fontSize: 12, opacity: 0.85 }}>
+                      The last saved config stays in effect.
+                    </div>
                   </div>
                 </div>
-                {runtime ? (
-                  <div style={{ padding: "0 18px 16px" }}>
-                    <div className="codeblock" style={{ maxHeight: 420 }}>
-                      <pre>{JSON.stringify(runtime.config, null, 2)}</pre>
-                    </div>
-                    <div className="note note-neutral mt-12">
-                      <Icon name="info" />
-                      <div className="body">
-                        Rendering adds to the authored config: qualified tags (
-                        <span className="mono">{`${node.id}-reality`}</span>), a VLESS client per user as{" "}
-                        <span className="mono">username@exit</span>, REALITY keys and routing rules for each user's exit.
-                      </div>
-                    </div>
+              )}
+            </>
+          )
+        ) : (
+          <div className="card">
+            <div className="card-head">
+              <span className="title">Runtime config</span>
+              <span className="sub">rendered from the saved config</span>
+              <div className="end">
+                <span className="hashchip">{runtime ? shortHash(runtime.hash) : "—"}</span>
+              </div>
+            </div>
+            {runtimeError ? (
+              <div className="card-body">
+                <RetryNote error={runtimeError} label="Retry runtime" onRetry={loadRuntime} />
+              </div>
+            ) : runtime === undefined ? (
+              <div className="card-body">
+                <p className="small-2 muted">Loading runtime config…</p>
+              </div>
+            ) : runtime ? (
+              <div style={{ padding: "0 18px 16px" }}>
+                <div className="codeblock" style={{ maxHeight: 420 }}>
+                  <pre>{JSON.stringify(runtime.config, null, 2)}</pre>
+                </div>
+                <div className="note note-neutral mt-12">
+                  <Icon name="info" />
+                  <div className="body">
+                    Rendering adds to the authored config: qualified tags (
+                    <span className="mono">{`${node.id}-reality`}</span>), a VLESS client per user as{" "}
+                    <span className="mono">username@exit</span>, REALITY keys and routing rules for each user's exit.
                   </div>
-                ) : (
-                  <div className="card-body">
-                    <p className="small-2 muted">Not renderable yet — no config, or the last render failed.</p>
-                  </div>
-                )}
+                </div>
+              </div>
+            ) : (
+              <div className="card-body">
+                <p className="small-2 muted">Not renderable yet — no config, or the last render failed.</p>
               </div>
             )}
+          </div>
+        )}
 
-            <div className="card">
-              <div className="card-head">
-                <span className="title">Endpoint registry</span>
-                <span className="sub">inbounds and outbounds in the saved config</span>
+        {hasConfig && (
+          <div className="card">
+            <div className="card-head">
+              <span className="title">Endpoint registry</span>
+              <span className="sub">inbounds and outbounds in the saved config</span>
+            </div>
+            {registryError ? (
+              <div className="card-body">
+                <RetryNote error={registryError} label="Retry registry" onRetry={loadRegistry} />
               </div>
+            ) : registry === null ? (
+              <div className="card-body">
+                <span className="small-2 muted">Loading endpoints…</span>
+              </div>
+            ) : (
               <div className="card-body" style={{ display: "grid", gap: 16, paddingTop: 12 }}>
                 <div>
                   <div className="eyebrow" style={{ marginBottom: 8 }}>
                     Inbounds
                   </div>
                   <div className="reg">
-                    {inbounds.map((endpoint) => (
+                    {registry.inbounds.map((endpoint) => (
                       <button
                         key={endpoint.id}
                         type="button"
@@ -309,11 +360,12 @@ export default function NodeConfigPage() {
                         onClick={() => setRenaming({ kind: "inbound", endpoint })}
                       >
                         <span className="tag">{endpoint.tag}</span>
+                        {endpoint.label && endpoint.label !== endpoint.tag && <span className="meta">{endpoint.label}</span>}
                         <span className="meta">{`${endpoint.protocol}/${endpoint.network}`}</span>
                         {endpoint.security === "reality" && <Icon name="shield" className="ic" />}
                       </button>
                     ))}
-                    {inbounds.length === 0 && <span className="small-2 muted">No inbounds in the saved config.</span>}
+                    {registry.inbounds.length === 0 && <span className="small-2 muted">No inbounds in the saved config.</span>}
                   </div>
                 </div>
                 <div>
@@ -321,7 +373,7 @@ export default function NodeConfigPage() {
                     Outbounds
                   </div>
                   <div className="reg">
-                    {outbounds.map((endpoint) =>
+                    {registry.outbounds.map((endpoint) =>
                       endpoint.kind === "block" ? (
                         <span key={endpoint.id} className="reg-chip blocked" title="Blackhole route">
                           <span className="tag">{endpoint.tag}</span>
@@ -337,20 +389,21 @@ export default function NodeConfigPage() {
                           onClick={() => setRenaming({ kind: "outbound", endpoint })}
                         >
                           <span className="tag">{endpoint.tag}</span>
+                          {endpoint.label && endpoint.label !== endpoint.tag && <span className="meta">{endpoint.label}</span>}
                           <span className="meta">{endpoint.kind}</span>
                         </button>
                       ),
                     )}
-                    {outbounds.length === 0 && <span className="small-2 muted">No outbounds in the saved config.</span>}
+                    {registry.outbounds.length === 0 && <span className="small-2 muted">No outbounds in the saved config.</span>}
                   </div>
                 </div>
               </div>
-              <div className="card-foot">
-                After renaming a tag in the JSON, rebind its row here to keep user access, REALITY keys and link variants
-                attached.
-              </div>
+            )}
+            <div className="card-foot">
+              After renaming a tag in the JSON, rebind its row here to keep user access, REALITY keys and link variants
+              attached.
             </div>
-          </>
+          </div>
         )}
       </div>
 
@@ -360,7 +413,9 @@ export default function NodeConfigPage() {
             Presets
           </div>
           <div className="stack-8">
-            {catalog === null ? (
+            {catalogError ? (
+              <RetryNote error={catalogError} label="Retry presets" onRetry={loadCatalog} />
+            ) : catalog === null ? (
               <div className="card">
                 <div className="card-body" style={{ padding: 14 }}>
                   <span className="small-2 muted">Loading presets…</span>
@@ -381,7 +436,12 @@ export default function NodeConfigPage() {
                       </div>
                     </div>
                     <div className="mt-12 row" style={{ justifyContent: "flex-end" }}>
-                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => openPreset(preset.id)}>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        type="button"
+                        disabled={authored === undefined}
+                        onClick={() => openPreset(preset.id)}
+                      >
                         Apply preset
                         <Icon name="chev-r" />
                       </button>
@@ -402,6 +462,7 @@ export default function NodeConfigPage() {
           onClose={() => setPresetOpen(null)}
           onFill={(json) => {
             setText(json);
+            setView("authored");
             toast("ok", "Merged into the editor", "Press Save config to apply");
           }}
         />
@@ -426,13 +487,24 @@ export default function NodeConfigPage() {
           kind={renaming.kind}
           endpoint={renaming.endpoint}
           onClose={() => setRenaming(null)}
-          onSaved={async () => {
+          onSaved={() => {
             setRenaming(null);
             toast("ok", "Registry updated");
-            await load();
+            refreshSavedState();
           }}
         />
       )}
+    </div>
+  );
+}
+
+function RetryNote({ error, label, onRetry }: { error: string; label: string; onRetry: () => Promise<void> }) {
+  return (
+    <div className="stack-8">
+      <ErrorNote>{error}</ErrorNote>
+      <button className="btn btn-secondary btn-sm" type="button" onClick={() => void onRetry()}>
+        {label}
+      </button>
     </div>
   );
 }
@@ -456,6 +528,7 @@ function JsonEditor({ value, onChange }: { value: string; onChange: (text: strin
         spellCheck={false}
         autoComplete="off"
         aria-label="Authored config JSON"
+        placeholder="Paste a JSON object or start from the base config or a preset."
         onChange={(event) => onChange(event.target.value)}
         onScroll={() => {
           if (gutterRef.current && taRef.current) {
@@ -479,7 +552,7 @@ function RenameEndpointDialog({
   kind: "inbound" | "outbound";
   endpoint: InboundOut | OutboundOut;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: () => void;
 }) {
   const [tag, setTag] = useState(endpoint.tag);
   const [label, setLabel] = useState(endpoint.label ?? "");
@@ -502,7 +575,7 @@ function RenameEndpointDialog({
       setError(result.error);
       return;
     }
-    await onSaved();
+    onSaved();
   };
 
   return (
@@ -523,7 +596,7 @@ function RenameEndpointDialog({
       }
     >
       <div className="form-grid">
-        <Field label="Tag in the authored config" htmlFor="re-tag" error={error ?? undefined}>
+        <Field label="Tag in the saved config" htmlFor="re-tag" error={error ?? undefined}>
           <input
             id="re-tag"
             className={`input input-mono${error ? " is-invalid" : ""}`}
@@ -531,7 +604,7 @@ function RenameEndpointDialog({
             spellCheck={false}
             onChange={(event) => setTag(event.target.value)}
           />
-          <span className="help">The tag used in the authored config.</span>
+          <span className="help">Save a new tag in the editor before rebinding it here.</span>
         </Field>
         <Field label="Display label" htmlFor="re-label">
           <input id="re-label" className="input" value={label} onChange={(event) => setLabel(event.target.value)} />

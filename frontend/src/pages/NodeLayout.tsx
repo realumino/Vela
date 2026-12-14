@@ -15,7 +15,7 @@
  * be asked to perform, and it only makes sense when the config actually
  * references geoip:/geosite: rules — the authored config is the source.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useParams } from "react-router";
 import type { ReactNode } from "react";
 
@@ -47,6 +47,10 @@ export interface NodeOutletContext {
 
 export default function NodeLayout() {
   const { nodeId = "" } = useParams();
+  return <NodeDetails key={nodeId} nodeId={nodeId} />;
+}
+
+function NodeDetails({ nodeId }: { nodeId: string }) {
   const navigate = useNavigate();
   const [node, setNode] = useState<NodeOut | null>(null);
   const [sync, setSync] = useState<NodeSyncOut | null>(null);
@@ -57,24 +61,27 @@ export default function NodeLayout() {
   // One mint at a time: a double-fire would rotate twice and the admin
   // would copy a plaintext that is already dead.
   const [minting, setMinting] = useState(false);
+  const reloadRequest = useRef(0);
 
   usePageTitle(node?.label ?? "Node");
 
   const reload = useCallback(async () => {
-    const [nodeResult, syncResult, configResult] = await Promise.all([
-      getNode(nodeId),
-      getNodeSync(nodeId),
-      getNodeConfig(nodeId),
+    const request = ++reloadRequest.current;
+    await Promise.all([
+      getNode(nodeId).then((result) => {
+        if (request !== reloadRequest.current) return;
+        setError(result.error);
+        if (result.data) setNode(result.data);
+      }),
+      getNodeSync(nodeId).then((result) => {
+        if (request === reloadRequest.current) setSync(result.data);
+      }),
+      getNodeConfig(nodeId).then((result) => {
+        if (request !== reloadRequest.current) return;
+        const text = result.data ? JSON.stringify(result.data) : "";
+        setGeoUsed(text.includes("geoip:") || text.includes("geosite:"));
+      }),
     ]);
-    if (nodeResult.error) {
-      setError(nodeResult.error);
-      return;
-    }
-    setError(null);
-    setNode(nodeResult.data);
-    setSync(syncResult.data);
-    const text = configResult.data ? JSON.stringify(configResult.data) : "";
-    setGeoUsed(text.includes("geoip:") || text.includes("geosite:"));
   }, [nodeId]);
 
   useEffect(() => {
@@ -130,7 +137,7 @@ export default function NodeLayout() {
     );
   }
 
-  const state = sync?.desired_hash === null ? "no-config" : sync?.in_sync ? "in-sync" : sync?.last_error ? "error" : sync?.applied_hash === null ? "pending" : "drifted";
+  const state = sync && (sync.desired_hash === null ? "no-config" : sync.in_sync ? "in-sync" : sync.last_error ? "error" : sync.applied_hash === null ? "pending" : "drifted");
 
   return (
     <div className="view">

@@ -98,8 +98,13 @@ async function request<T>(
     headers.set("Authorization", `Bearer ${key}`);
   }
   let response: Response;
+  let text: string;
   try {
     response = await fetch(`${BASE}${path}`, { ...options, headers });
+    if (response.status === 204) {
+      return { data: null, error: null, status: 204 };
+    }
+    text = await response.text();
   } catch {
     return {
       data: null,
@@ -107,10 +112,6 @@ async function request<T>(
       status: 0,
     };
   }
-  if (response.status === 204) {
-    return { data: null, error: null, status: 204 };
-  }
-  const text = await response.text();
   let body: unknown = null;
   let parsed = false;
   if (text) {
