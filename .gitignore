@@ -25,6 +25,8 @@ wrangler.jsonc
 # same real values as wrangler.jsonc.
 wrangler.*.jsonc
 !wrangler.example.jsonc
-# operator-local workspace: work-in-progress plans, acceptance run outputs,
+# local agent workspace: work-in-progress plans, acceptance run outputs,
 # run reports. The public repo stays clean.
-.localworkspace/
+.agent-works/
+# project-local agent configuration; recorded in AGENTS.md and skills-lock.json
+.agents/

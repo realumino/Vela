@@ -1,91 +1,109 @@
-# AGENTS.md
+# Project Instructions for Agents
+
+## Approval
+
+Answer standalone questions and read-only reviews directly without creating task records.
+
+By default, file creation, edits, deletions, renames, and external system changes require explicit plan approval, even for one-line fixes, documentation, or generated changes. Requesting work or choosing an approach does not approve a plan.
+
+Limit pre-execution writes to creating the current task directory and maintaining its agent-owned records. For experiments that write files or change external state, obtain plan approval covering only the experiment.
+
+### Phase waiver
+
+The user may explicitly waive phase approval for this task only. Until withdrawal or completion, proceed without waiting between phases. Make and log in-scope decisions and revisions. Keep the usual records and handoff.
+
+All safeguards remain. Pause affected work before changing outcomes, expanding scope, materially increasing risk or cost, or overriding user decisions. Waivers grant no additional permissions for protected instructions or consequential actions.
 
 ## Workspace
-- `.localworkspace/` is the ONLY place for intermediate output: plans, exploration
-  reports, temporary files, and scripts. Anything not meant for the Git repo goes here.
-- Directly under `.localworkspace/` is one directory per mission (or milestone).
-  A mission may span multiple chat sessions.
-- The operator names each mission directory. If a new mission needs a directory and
-  none is named, create one following the naming convention used by existing
-  directories, and state the name you chose in your reply (so the operator can
-  correct it without being asked first).
 
-## Files in a mission directory
-| File | Written by | When | Rule |
-|---|---|---|---|
-| `INSTRUCTION.md` | operator | start of mission | read-only for the LLM |
-| `EXPLORATIONS.md` | LLM | phase 1 | answer every open question; mark what remains unknown. Read on demand, not at session start |
-| `PLAN.md` | LLM + operator approval | after operator decision | self-contained: current state + the exploration findings the plan depends on + executable steps, so a new session need not re-explore. The ONLY file requiring operator approval; keep a decision log in it |
-| `HANDOFF.md` | LLM | end of every turn | OVERWRITE, never append. Write ONLY if the state changed materially (see below); otherwise leave the file untouched. Content: current state, files/assets changed and why, done / next / blocked-on-operator |
+Keep intermediate work, including reports, scripts, and temporary files, in `.agent-works/<task>/` across sessions. Use the directory specified by the user or referenced task file. Ask if multiple tasks fit. For unnamed tasks, follow local conventions or choose a short descriptive name. Report it.
 
-`HANDOFF.md` is a snapshot. History belongs in `PLAN.md`.
-`PLAN.md` is a living document: a locked decision can change only with the operator's
-approval, recorded as a new entry in its decision log. Never silently follow a plan
-you know is wrong — stop and ask.
+Keep `.agent-works/` private and local. Use each tool's rules to exclude it, including copied or embedded contents, from version control, sync, remote build inputs, sharing, uploads, publication, and deployment. Before sending or releasing anything, verify exclusion in outgoing files or final artifacts. If uncertain, pause and notify the user.
 
-## When `HANDOFF.md` must be rewritten
-A turn = one operator message plus the LLM's reply, including all tool calls in
-that reply. At the end of that reply — after the last tool call finishes — check
-whether the state changed. 
+## Workflow
 
-Material (write):
-- any file or asset created, edited, deleted, or renamed
-- a PLAN step completed, skipped, or blocked
-- a decision made, changed, or found to be wrong
-- state moved between "waiting on operator" and "executable"
-- a new blocker or open question appeared
+### Start or resume
 
-Not material (do not write):
-- answering a question, explaining, or discussing without changing state
-- read-only exploration that produced no new conclusion
-- restating an unchanged state
-- the act of writing `HANDOFF.md` itself
+Use Project Knowledge to locate code, commands, and documentation. Recheck relevant facts. Read available records in order — `HANDOFF.md`, `INSTRUCTION.md`, then `PLAN.md`. Consult `EXPLORATIONS.md` only for additional context.
 
-When in doubt, write.
+Agents maintain all records except the user's read-only `INSTRUCTION.md`. If absent, use the user's goals, constraints, and questions from chat.
 
-## Session start
-1. Read this file (auto).
-2. If the current mission directory is not already clear from context, the operator
-   will reference a file inside it; treat that file's mission directory as the current
-   one. If there is no reference, classify the request using the Material / Not
-   material lists in "When `HANDOFF.md` must be rewritten" — one criterion, two uses:
-   - **Not material** (a small question, a cheap read-only check whose answer fits
-     in one message): answer directly. Skip steps 3-4, create no directory, write no
-     `HANDOFF.md`.
-   - **Material** (any file write, decision, or PLAN step): ask for the mission
-     directory, or create one per the Workspace rule above, then continue to step 3.
-3. Read, in order: `HANDOFF.md` (current state) → `INSTRUCTION.md` (bottom lines,
-   boundaries, open questions) → `PLAN.md` (if it exists).
-4. Report current state and next step in one short message. If `PLAN.md` already
-   authorizes that step, proceed; otherwise wait for the operator.
+Briefly report state and next step. Start with exploration or resume the recorded phase, respecting pending decisions. Confirm unclear approval or waiver coverage before execution.
 
-## Pipeline per mission
-1. **Explore.** First session checks feasibility and resolves the open questions in
-   `INSTRUCTION.md`. Write findings to `EXPLORATIONS.md`, summarize to the operator,
-   then stop and wait for a decision.
-2. **Plan.** Once the operator decides, record that decision verbatim in `PLAN.md`
-   and write the executable plan. If exploration already made the answer unambiguous,
-   say so explicitly in the plan instead of waiting.
-3. **Execute.** Follow `PLAN.md`. At the end of every turn, update `HANDOFF.md` only
-   if the state changed materially (see "When `HANDOFF.md` must be rewritten").
+### Explore
 
+- Check tools for side effects before use. Inspect relevant code, tests, documentation, and local changes using read-only operations.
+- Assess feasibility. Address each question in `EXPLORATIONS.md`. Record findings, evidence, alternatives, and unknowns there through planning. Summarize findings for the user.
+- For substantive choices, explain trade-offs, recommend an approach, and await the user's decision unless covered by a waiver. Log the choice before planning.
 
-## Restrictions
-- During exploration: READ-ONLY. You may read local files and make read-only API
-  calls. You may NOT create, edit, delete, rename, or run anything that changes
-  existing files, or call any API with side effects, unless the operator explicitly
-  asks for that specific change.
-- Writing inside `.localworkspace/` is always allowed; it is not an "existing asset".
+### Plan
 
-## Coding Style
-- Inline comments are short and factual: state only WHAT the code does, and only
-  where it isn't obvious from the code itself. No why, no background, no restating
-  the line.
+- Make `PLAN.md` self-contained. Include objective, current state, findings, affected files and systems, compatibility risks, steps, verification criteria, and applicable migration and recovery steps.
+- Only `PLAN.md` requires formal document approval. Unless waived, mark it awaiting approval, present it, and await explicit approval of that version.
+- Append user decisions, approvals, and waivers verbatim to the plan's decision log. Set status before execution. For waivers, document scope and mark `Phase approval waived`.
 
+### Execute and verify
 
-# Repo Specific Rules
+- Follow the plan. Resolve routine details within scope. If evidence invalidates a user decision, pause affected work and ask the user to resolve it. Material plan revisions require approval before resuming unless covered by a valid waiver.
+- Maintain Project Knowledge. Run relevant checks, compare the final diff with the plan, and verify routine `AGENTS.md` edits stayed within markers.
+- Report changes, including Project Knowledge updates, checks passed or failed, and anything unverified.
 
-## What this repo is
+## Instruction maintenance
+
+The user controls working principles. Changing `AGENTS.md` markers or anything outside marked Project Knowledge regions requires explicit user approval of those specific changes in the plan.
+
+During implementation, plan approval or a phase waiver permits maintaining these regions even if `AGENTS.md` is unlisted. Experiment approval alone is insufficient. Skip maintenance and report missing, duplicate, or misordered markers.
+
+- Add, correct, or remove entries only for useful discoveries or stale guidance. Record durable facts supporting navigation, changes, or testing. Verify each against code, configuration, documentation, or observed behavior. Write concisely and link to documentation.
+- Describe existing practices without imposing requirements, granting permissions, waiving approvals, or overriding principles. Ask the user to resolve conflicts.
+- Exclude task history, private records, speculation, machine-specific details, and sensitive information.
+- Keep skill and MCP server inventories current and sufficient for fresh checkouts. Include required versions and non-sensitive setup details. Use project-level installation and configuration supported by the current agent. MCP configuration varies by agent.
+
+## Engineering and communication
+
+- Follow project architecture, naming, build tools, and test conventions. When using package managers, prefer project-scoped installations.
+- Keep changes focused. Preserve unrelated work, behavior, public interfaces, and stored data formats outside approved changes.
+- Validate inputs at trust boundaries. Handle failures explicitly. Exclude secrets from code, logs, and task records.
+- Test changed behavior and relevant failures. Reproduce bugs and add regression tests when practical.
+- Use brief factual inline comments only for non-obvious behavior. Describe behavior without rationale, background, or code restatements.
+- In all writing, use parentheses in titles and headings only when needed to convey facts.
+
+## Handoff
+
+Before the final response, overwrite `HANDOFF.md` for material state changes, including file or asset changes, completed, skipped, or blocked steps, new or revised decisions, open questions, or changes in ability to proceed.
+
+Include phase, approval status, changed files and reasons, completed work, next steps, and pending user input. Keep decision history in `PLAN.md`. Skip updates for unchanged state or the handoff itself.
+
+## Project Knowledge
+
+### Project skills and MCP servers
+
+<!-- BEGIN LIST OF SKILLS AND MCP SERVERS -->
+
+#### Project skills
+
+| Name | Installation source |
+| --- | --- |
+| `cloudflare` | cloudflare/skills — `npx skills add cloudflare/skills --skill cloudflare` |
+| `workers-best-practices` | cloudflare/skills — `npx skills add cloudflare/skills --skill workers-best-practices` |
+| `wrangler` | cloudflare/skills — `npx skills add cloudflare/skills --skill wrangler` |
+| `cloudflare-one` | cloudflare/skills — `npx skills add cloudflare/skills --skill cloudflare-one` |
+| `stitch` | @google/stitch npm package — `npm install -g @google/stitch` then `stitch agent-skills add` in the project |
+
+#### Project MCP servers
+
+| Name | Server source | Setup requirements |
+| --- | --- | --- |
+
+No project-specific MCP servers are required; Cloudflare operations use the `wrangler` CLI.
+
+<!-- END LIST OF SKILLS AND MCP SERVERS -->
+
+<!-- BEGIN AGENT-MAINTAINED PROJECT KNOWLEDGE -->
+
+### Repo Specific Rules
+
+#### What this repo is
 
 Self-hosted Xray management plane on Cloudflare Workers (Hono + D1 +
 Workflows) with a React admin SPA served by the same Worker. Single
@@ -97,7 +115,7 @@ Entry docs, in order: `README.md` (operator manual: Workers, Access, nodes),
 the one covering the area you are changing, and keep every doc true in the
 same commit as the change.
 
-## Related repositories
+#### Related repositories
 
 The project is two public repositories and neither is complete without the
 other:
@@ -125,7 +143,7 @@ Cross-repo rules:
 - This tree never builds, tests, or deploys the node image, and the node tree
   never builds or deploys this plane.
 
-## Repository layout (tracked, public)
+#### Repository layout (tracked, public)
 
 - `src/` — Worker: Hono routers + services; `src/cert/` is the ACME subsystem
 - `frontend/` — admin SPA (React + Vite), own package.json
@@ -140,7 +158,7 @@ Cross-repo rules:
 - `worker-configuration.d.ts` — generated by `npm run types`, tracked;
   regenerate when bindings change
 
-## Local-only paths (gitignored — never commit, never print their values)
+#### Local-only paths (gitignored — never commit, never print their values)
 
 - `.plans/` — operator workspace: in-progress plans, run outputs, scratch
   notes. Plans for future work live here, not in the repo root and not in
@@ -156,7 +174,7 @@ Cross-repo rules:
 
 Generated, never edit or commit: `.wrangler/`, `dist/`, `frontend/dist/`.
 
-## Public/local separation
+#### Public/local separation
 
 The remote is public. The tracked tree carries current truth only:
 
@@ -171,7 +189,7 @@ The remote is public. The tracked tree carries current truth only:
   gets a durable home (repo, VCS history, release notes); if it does not,
   the thing that generates it belongs in the repo instead.
 
-## Documentation and comments
+#### Documentation and comments
 
 - Operator docs are `README.md`, `docs/PROTOCOL.md`, `docs/OPERATIONS.md`.
   Contributor docs live under `docs/dev/`. Do not add PLAN/WORKBOOK-style
@@ -182,7 +200,7 @@ The remote is public. The tracked tree carries current truth only:
   only inside a cross-repo protocol bump (see Related repositories); the
   number is pinned by `tests/pure/protocol_freeze.test.ts`.
 
-## Verification
+#### Verification
 
 Baseline before declaring any work done (all green):
 
@@ -204,7 +222,7 @@ npm --prefix frontend run build
 - Scripts stay cross-platform (Node stdlib, no shell assumptions) except the
   POSIX shell they render into cloud-init.
 
-## Standing invariants
+#### Standing invariants
 
 - Never commit or print credentials: `KEY_SECRET`, `LINODE_TOKEN`, panel
   admin keys, the DNS API token, node tokens, sub tokens, VLESS
@@ -218,7 +236,7 @@ npm --prefix frontend run build
   dependency beyond Docker, the image and its two volumes. Worker dependencies
   stay minimal; each addition needs a concrete justification.
 
-## Working rules
+#### Working rules
 
 - Investigate before planning: read the code, tests, and docs the task
   touches; verify assumptions by running targeted commands. State verified
@@ -231,3 +249,5 @@ npm --prefix frontend run build
   prefixes.
 - Do not touch operator infrastructure outside this repository (unrelated
   Linode instances, DNS records, or Workers).
+
+<!-- END AGENT-MAINTAINED PROJECT KNOWLEDGE -->
