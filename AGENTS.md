@@ -84,11 +84,8 @@ Include phase, approval status, changed files and reasons, completed work, next 
 
 | Name | Installation source |
 | --- | --- |
-| `cloudflare` | cloudflare/skills — `npx skills add cloudflare/skills --skill cloudflare` |
-| `workers-best-practices` | cloudflare/skills — `npx skills add cloudflare/skills --skill workers-best-practices` |
-| `wrangler` | cloudflare/skills — `npx skills add cloudflare/skills --skill wrangler` |
-| `cloudflare-one` | cloudflare/skills — `npx skills add cloudflare/skills --skill cloudflare-one` |
-| `stitch` | @google/stitch npm package — `npm install -g @google/stitch` then `stitch agent-skills add` in the project |
+| Cloudflare skills pack | `npx skills add cloudflare/skills --skill '*'` (all skills; versions pinned in `skills-lock.json`) |
+| Stitch | `@google/stitch` npm package — `npm install -g @google/stitch`, then `stitch agent-skills add` in the project |
 
 #### Project MCP servers
 
